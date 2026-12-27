@@ -52,19 +52,42 @@ const tracked=b=>isLive(b)||Array.isArray(b.rows)&&(b.k==='godam'||b.k==='custom
 const seeNow=b=>{if(tracked(b))seen.set(b.id,JSON.stringify(b))};
 for(const b of boxes.values())seeNow(b);
 const logId=b=>(b.f?b.f+'~':'')+(b.sy||b.y||'all')+'-log-'+(isBox(b)?'shop':b.k==='godam'?'godams':b.k==='custom'?'x-'+b.id:b.k==='list'?b.l:b.k);
-const rowName=r=>r.n||r.a||(r.d?mon(r.d):'')||'No name',rollsT=m=>f(sum(m))+' m'+(m.length>1?' in '+m.length+' rolls':'');
+const rowName=r=>r.n||r.a||(r.d?mon(r.d):'')||'No name';
 const rowsOf=d=>d.k==='final'?[...(d.have||[]),...(d.owe||[])]:d.k==='decor'?[...(d.rows||[]),...(d.offs||[]).map(r=>({...r,a:r.a||'Taken off'}))]:d.k==='share'?(d.rows||[]).map(r=>({...r,a:r.n,n:undefined})):d.rows||[];
-const boxM=b=>f(calc(b).met)+' m',unit=(d,v)=>v==null?'':d.k==='people'?f(v)+'%':'AED '+f(v);
-const rowText=(r,d)=>isBox(r)?[r.m.length||r.w.length?boxM(r):'',r.p!=null?'price '+f(r.p,3):'','AED '+f(calc(r).total)].filter(Boolean).join(', '):r.m?[r.m.length?rollsT(r.m):'',r.p?'price '+f(r.p,3):''].filter(Boolean).join(', '):unit(d,r.v);
+const unit=(d,v)=>v==null?'':d.k==='people'?f(v)+'%':'AED '+f(v);
+const rollsT=m=>{const t=runs(m)+' m';return m.length>1?(t.length<50?t:f(sum(m))+' m')+' ('+m.length+' rolls)':t},kgT=w=>f(w.k)+' kg'+(w.r?', '+f(w.r)+' rolls':'')+(w.p?', '+f(w.p)+' patti':'')+(w.x!=null?', fabric '+f(w.x)+' kg':'');
+const listD=d=>d.k==='list'?LISTS[d.l]:LISTS[d.k]||{f:[['a','Name'],['b','Note'],['d','Date']]};
+// the exact thing, in the words you know it by
+const rowTitle=(r,d)=>isBox(d)?(r.n||'Box without a name')+(r.p!=null?', price '+f(r.p,3):''):r.m?(r.n||'No name')+(r.p?', price '+f(r.p,3):''):listD(d).m?mon(r.d)+(r.a?', '+r.a:''):rowName(r)+(d.k==='final'?(d.owe||[]).some(z=>z.i===r.i)?' (what we owe)':' (what we have)':d.k==='share'?', share of '+d.sy:d.k==='decor'&&r.y?', '+r.y:'');
+const rowText=(r,d)=>isBox(d)?[r.m.length?rollsT(r.m):'',r.w.map(kgT).join(' + '),r.a.length?'amount '+r.a.map(x=>f(x)).join(' + '):'','total AED '+f(calc(r).total)].filter(Boolean).join(', '):r.m?(r.m.length?rollsT(r.m)+', ':'')+'total AED '+f(gv(r)):[unit(d,r.v),...listD(d).f.filter(([k])=>k==='b'||k==='d'&&!listD(d).m).map(([k,l])=>r[k]?l+' '+r[k]:'')].filter(Boolean).join(', ');
+// which one of a row of numbers was changed, added or removed
+function partDiff(a,b,name,t){
+  a=(a||[]).slice(0,300);b=(b||[]).slice(0,300);const n=a.length,m=b.length,S=(x,y)=>JSON.stringify(x)===JSON.stringify(y),L=Array.from({length:n+1},()=>new Uint16Array(m+1)),out=[];
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=S(a[i],b[j])?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  let i=0,j=0;while(i<n||j<m){
+    if(i<n&&j<m&&S(a[i],b[j])){i++;j++;continue}const A=[],B=[];
+    while((i<n||j<m)&&!(i<n&&j<m&&S(a[i],b[j])))if(j>=m||i<n&&L[i+1][j]>=L[i][j+1])A.push(i++);else B.push(j++);
+    const k=Math.min(A.length,B.length);for(let q=0;q<k;q++)out.push([name+' '+(B[q]+1),t(a[A[q]]),t(b[B[q]])]);
+    for(const q of A.slice(k))out.push([name+' '+(q+1)+' removed',t(a[q])]);for(const q of B.slice(k))out.push([name+' '+(q+1)+' added',t(b[q])]);
+  }
+  return out;
+}
+// every field that changed: [name of the field, before, now]
 function rowDiff(o,n,d){
-  const out=[],add=(t,a,b)=>{if((a||'')!==(b||''))out.push(`${t}${a||'empty'} → ${b||'empty'}`)};
-  add('',rowName(o),rowName(n));
-  if(isBox(n)){const x=calc(o),y=calc(n);add('',boxM(o),boxM(n));add('price ',o.p==null?'':f(o.p,3),n.p==null?'':f(n.p,3));add('discount ',x.dv?f(x.dv):'0',y.dv?f(y.dv):'0');add('total AED ',f(x.total),f(y.total));
-    if(!out.length&&!(eq(o.m,n.m)&&eq(o.w,n.w)&&eq(o.a,n.a)))out.push('the parts changed, the total is the same');
-    if(o.cm!==n.cm)out.push(n.cm?'metres ticked':'metres tick taken off');if(o.ca!==n.ca)out.push(n.ca?'amount ticked':'amount tick taken off');return out.join(', ')}
-  if(n.m||o.m){const a=o.m||[],b=n.m||[];if(!eq(a,b)){const x=rollsT(a),y=rollsT(b);out.push(x===y?'the rolls changed, still '+y:x+' → '+y)}add('price ',f(o.p||0,3),f(n.p||0,3))}
-  else add('',unit(d,o.v),unit(d,n.v));
-  add('money in the shop ',o.cap==null?'':f(o.cap),n.cap==null?'':f(n.cap));add('',o.b,n.b);add('paid by ',o.how,n.how);add('cheque ',o.no,n.no);if(o.a||n.a)add('date ',mon(o.d),mon(n.d));return out.join(', ');
+  const out=[],add=(l,a,b)=>{if((a||'')!==(b||''))out.push([l,a||'empty',b||'empty'])},M=x=>f(x)+' m',P=x=>x==null?'':f(x,3);
+  if(isBox(d)||n.m||o.m){
+    add('Name',o.n,n.n);add('Price',P(o.p),P(n.p));out.push(...partDiff(o.m,n.m,'Roll',M));
+    if(isBox(d)){out.push(...partDiff(o.w,n.w,'Weighing',kgT),...partDiff(o.a,n.a,'Amount',x=>'AED '+f(x)),...partDiff(o.d,n.d,'Discount',M),...partDiff(o.dk,n.dk,'Discount',x=>f(x)+' kg'),...partDiff(o.da,n.da,'Discount',x=>'AED '+f(x)));
+      add('Sang metres',P(o.sm),P(n.sm));add('Sang kg',P(o.sk),P(n.sk));
+      add('Total','AED '+f(calc(o).total),'AED '+f(calc(n).total));if(!!o.cm!==!!n.cm)out.push([n.cm?'Ticked: metres checked':'Tick taken off: metres checked']);if(!!o.ca!==!!n.ca)out.push([n.ca?'Ticked: amount right':'Tick taken off: amount right'])}
+    else{if(o.m?.length!==n.m?.length)add('All metres',M(gm(o)),M(gm(n)));add('Total','AED '+f(gv(o)),'AED '+f(gv(n)))}
+  }else{
+    const D=listD(d),lb=k=>D.f.find(z=>z[0]===k)?.[1];
+    add(d.k==='final'?'Name of the line':lb('a')||'Name',o.a,n.a);add(d.k==='people'?'Share':D.v||'Amount',unit(d,o.v),unit(d,n.v));
+    add('Money in the shop',o.cap==null?'':'AED '+f(o.cap),n.cap==null?'':'AED '+f(n.cap));add(lb('b')||'Note',o.b,n.b);add(lb('d')||'Date',mon(o.d),mon(n.d));add('Paid by',o.how,n.how);add('Cheque number',o.no,n.no);
+  }
+  const F0=new Map((o.files||[]).map(x=>[x.i,x])),F1=new Map((n.files||[]).map(x=>[x.i,x]));for(const x of F1.values())if(!F0.has(x.i))out.push(['File added',x.n]);for(const x of F0.values())if(!F1.has(x.i))out.push(['File removed',x.n]);
+  return out.length>12?[...out.slice(0,11),['and '+(out.length-11)+' more']]:out;
 }
 function track(b){
   if(!tracked(b))return;const was=seen.get(b.id)||null;seeNow(b);if(track.off)return;
@@ -72,20 +95,21 @@ function track(b){
   if(isLive(b)){if(!liveWas.has(b.id))liveWas.set(b.id,was);return}
   diary(b,was&&JSON.parse(was));
 }
+const namesT=m=>m.slice(0,8).map(e=>e.n).join(' · ')+(m.length>8?' and '+(m.length-8)+' more':'');
 function flushLive(but){for(const[id,w]of[...liveWas])if(id!==but){liveWas.delete(id);const b=boxes.get(id);if(b)diary(b,w&&JSON.parse(w))}}
 function diary(b,o){
-  const E=[],g=b.k==='godam',put=(w,r,x)=>E.push({w,r:r.i||r.id,n:rowName(r),x}),off=x=>!x||x.del;
-  if(isBox(b)){if(off(o)&&off(b))return;if(off(o)){if(used(b))put('add',b,rowText(b))}else if(b.del)put('del',o,rowText(o));else{const x=rowDiff(o,b);if(x)put('chg',b,x)}}
+  const E=[],g=b.k==='godam',put=(w,r,x)=>E.push({w,r:r.i||r.id,n:rowTitle(r,b),...(Array.isArray(x)?{c:x}:{x})}),off=x=>!x||x.del;
+  if(isBox(b)){if(off(o)&&off(b))return;if(off(o)){if(used(b))put('add',b,rowText(b,b))}else if(b.del)put('del',o,rowText(o,o));else{const x=rowDiff(o,b,b);if(x.length)put('chg',b,x)}}
   else{
-    if(g&&!o)E.push({w:'gadd',n:b.n});else if(o&&!!o.del!==!!b.del){if(g)E.push({w:b.del?'gdel':'gadd',n:b.n})}else if(g&&o.n!==b.n)E.push({w:'chg',n:b.n,x:'Godam name '+o.n+' → '+b.n});
-    if(b.k==='share'&&(o?.profit??null)!==(b.profit??null))E.push({w:'chg',n:'Profit',x:`${o?.profit==null?'empty':f(o.profit)} → ${b.profit==null?'empty':f(b.profit)}`});
+    if(g&&!o)E.push({w:'gadd',n:b.n});else if(o&&!!o.del!==!!b.del){if(g)E.push({w:b.del?'gdel':'gadd',n:b.n})}else if(g&&o.n!==b.n)E.push({w:'chg',n:'Godam '+b.n,c:[['Name of the godam',o.n,b.n]]});
+    if(b.k==='share'&&(o?.profit??null)!==(b.profit??null))E.push({w:'chg',n:'Profit of '+b.sy,c:[['Profit',o?.profit==null?'empty':'AED '+f(o.profit),b.profit==null?'empty':'AED '+f(b.profit)]]});
     if(!b.del&&!o?.del){const O=new Map(rowsOf(o||{k:b.k}).map(r=>[r.i,r])),R=rowsOf(b),N=new Set(R.map(r=>r.i)),quiet=b.k==='final'||b.k==='share';
-      for(const r of R){const q=O.get(r.i);if(!q){if(!(quiet&&r.v==null))put('add',r,rowText(r,b))}else{const x=eq(q,r)?'':rowDiff(q,r,b);if(x)put('chg',r,x)}}
+      for(const r of R){const q=O.get(r.i);if(!q){if(!(quiet&&r.v==null))put('add',r,rowText(r,b))}else{const x=eq(q,r)?[]:rowDiff(q,r,b);if(x.length)put('chg',r,x)}}
       for(const r of O.values())if(!N.has(r.i)&&!(quiet&&r.v==null))put('del',r,rowText(r,b))}
   }
   if(!E.length)return;
   const id=logId(b),p=boxes.get(id),L=p&&!p.del?p:{id,k:'log',t:p?.t||0,...(b.y?{y:b.y}:{}),...(b.f?{f:b.f}:{}),rows:[]},at=Date.now();
-  let list=E;for(const w of['add','del']){const m=E.filter(e=>e.w===w);if(m.length>5)list=[...list.filter(e=>e.w!==w),{w,n:m.length+' lines'}]}
+  let list=E;for(const w of['add','del']){const m=E.filter(e=>e.w===w);if(m.length>5)list=[...list.filter(e=>e.w!==w),{w,n:m.length+' lines',x:namesT(m)}]}
   for(const e of list)L.rows.push({i:rid(),at,dv:/Mobi|Android|iPhone|iPad/.test(navigator.userAgent)?'phone':'computer',...(g?{g:b.id}:{}),...e});
   if(L.rows.length>200)L.rows=L.rows.slice(-120);save(L);
 }
@@ -658,18 +682,18 @@ const logKey=(p=page)=>p==='share'||p.startsWith('h-')?pre()+(p==='share'?Y:p.sl
 function changes(p=page){
   const D=p==='shop'?live():p==='godams'?godams():p.startsWith('x-')?[boxes.get(p.slice(2))]:BASE.includes(p)||p==='discounts'?[list(p==='discounts'?'discx':p)]:[];
   const L=boxes.get(logKey(p)),out=L&&!L.del?L.rows.map(e=>({...e,p})):[],has=new Set(out.map(e=>e.r)),old=new Map(),many=out.filter(e=>!e.r);
-  for(const d of D)for(const r of d?(isBox(d)?[d]:d.rows||[]):[]){const at=isBox(d)?(d.c>17e11&&d.c<=Date.now()+6e4&&used(d)?d.c:0):bornAt(r.i),i=r.i||r.id;if(!at||has.has(i)||many.some(e=>Math.abs(e.at-at)<5e3))continue;const g=d.k==='godam'?d.id:undefined,k=(g||'')+Math.floor(at/2e3);old.has(k)||old.set(k,[]);old.get(k).push({at,w:'add',r:i,g,p,n:rowName(r),x:rowText(r,d)})}
-  for(const a of old.values())a.length>5?out.push({at:a[0].at,w:'add',g:a[0].g,p,n:a.length+' lines'}):out.push(...a);
+  for(const d of D)for(const r of d?(isBox(d)?[d]:d.rows||[]):[]){const at=isBox(d)?(d.c>17e11&&d.c<=Date.now()+6e4&&used(d)?d.c:0):bornAt(r.i),i=r.i||r.id;if(!at||has.has(i)||many.some(e=>Math.abs(e.at-at)<5e3))continue;const g=d.k==='godam'?d.id:undefined,k=(g||'')+Math.floor(at/2e3);old.has(k)||old.set(k,[]);old.get(k).push({at,w:'add',r:i,g,p,n:rowTitle(r,d),x:rowText(r,d)})}
+  for(const a of old.values())a.length>5?out.push({at:a[0].at,w:'add',g:a[0].g,p,n:a.length+' lines',x:namesT(a)}):out.push(...a);
   return out.sort((a,b)=>b.at-a.at).slice(0,100);
 }
 // the newest of the whole year, to go on where you stopped. The pages behind the PIN are left out.
 const yearLast=()=>[...shown().map(r=>r.i),'discounts'].flatMap(k=>changes(k).slice(0,1)).sort((a,b)=>b.at-a.at)[0];
-const yearLastH=()=>{const e=yearLast();return e?`<button class="lastc wideq" data-a="lastgo" data-p="${esc(e.p)}"${e.g?` data-g1="${esc(e.g)}"`:''}>${ico(STEP.back[3])}<span><small>You stopped here: ${esc(sName(e.p))}, ${chG(e)}${agoT(e.at)}</small>${chT(e)}</span><i aria-hidden="true">›</i></button>`:''};
+const yearLastH=()=>{const e=yearLast();return e?`<button class="lastc wideq" data-a="lastgo" data-p="${esc(e.p)}"${e.g?` data-g1="${esc(e.g)}"`:''}>${ico(STEP.back[3])}<span><small>You stopped here: ${esc(sName(e.p))}, ${chG(e)}${agoT(e.at)}</small>${chT(e,3)}</span><i aria-hidden="true">›</i></button>`:''};
 const WT={add:'Added',chg:'Changed',del:'Removed',gadd:'New godam',gdel:'Godam deleted'};
 const agoT=t=>{const m=Math.floor((Date.now()-t)/6e4),h=new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});return m<1?'just now':m<60?m+' min ago':dayOf(t)===dayOf()?'today '+h:dayOf(t)===dayOf(Date.now()-864e5)?'yesterday '+h:new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' '+h};
-const chT=e=>`<b class="w${e.w}">${WT[e.w]}: <bdi>${esc(e.n)}</bdi></b>${e.x?`<span class="cx"><bdi>${esc(e.x)}</bdi></span>`:''}`;
-const chG=e=>{const g=e.g&&boxes.get(e.g);return g&&!e.w.startsWith('g')?esc(g.n)+', ':''};
-const lastH=()=>{const e=locked()?null:changes()[0];return e?`<button class="lastc" data-a="last">${ico(STEP.back[3])}<span><small>Last change, ${chG(e)}${agoT(e.at)}</small>${chT(e)}</span><i aria-hidden="true">›</i></button>`:''};
+const chT=(e,max=99)=>{const c=e.c||[];return`<b class="w${e.w}">${WT[e.w]}: <bdi>${esc(e.n)}</bdi></b>${e.x?`<span class="cx"><bdi>${esc(e.x)}</bdi></span>`:''}${c.slice(0,max).map(([l,a,b])=>`<span class="cx"><i>${esc(l)}${a==null?'':':'}</i> ${a==null?'':b==null?`<bdi>${esc(a)}</bdi>`:`<bdi class="was">${esc(a)}</bdi> → <bdi class="now">${esc(b)}</bdi>`}</span>`).join('')}${c.length>max?`<span class="cx">and ${c.length-max} more, tap to see</span>`:''}`};
+const chG=e=>{const g=e.g&&boxes.get(e.g);return g&&!e.w.startsWith('g')?'Godam '+esc(g.n)+', ':''};
+const lastH=()=>{const e=locked()?null:changes()[0];return e?`<button class="lastc" data-a="last">${ico(STEP.back[3])}<span><small>Last change, ${chG(e)}${agoT(e.at)}</small>${chT(e,3)}</span><i aria-hidden="true">›</i></button>`:''};
 function lastAsk(){
   const d=$('dlg'),C=changes(),alive=e=>{if(page==='shop')return!!e.r&&!!boxes.get(e.r)&&!boxes.get(e.r).del;if(e.g)return!!boxes.get(e.g)&&!boxes.get(e.g).del&&(!e.r||boxes.get(e.g).rows.some(r=>r.i===e.r));return!!e.r&&!!lineEl(e.r)};
   d.innerHTML=`<h2>Last changes</h2><p>The newest is on top. Tap one to go to it.</p><div class="cls chs">${C.map((e,n)=>`<button data-n="${n}"${alive(e)?'':' disabled'}><small>${chG(e)}${agoT(e.at)}${e.dv?', on the '+esc(e.dv):''}</small>${chT(e)}</button>`).join('')}</div><div class="acts"><button id="dno">Close</button></div>`;

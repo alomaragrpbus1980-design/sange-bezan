@@ -236,3 +236,4 @@ dialog{border:1px solid var(--thin);border-radius:18px;padding:20px;box-shadow:0
 .sbig{font-size:19px;font-weight:700;color:var(--red)}.sbig.ok1{color:#0b7a3e}html[data-mode=dark] .sbig.ok1{color:#5fd08f}.sos{display:grid;gap:10px;margin-top:14px}.sos button{min-height:50px;width:100%}
 .lastc.wideq{width:100%;margin:0 0 16px}.box~.lastc,#body>.lastc{margin-bottom:12px}
 @media(max-width:899px){.lastc.wideq{width:calc(100% - 24px);margin:0 12px 16px}}
+.cx i{font-style:normal;color:var(--soft)}.cx .was{text-decoration:line-through;color:var(--soft)}.cx .now{font-weight:700}
