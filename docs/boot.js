@@ -1,12 +1,32 @@
+window.SB_VERSION = '27 Dec 2026, 20:07';
 // Login. The app itself (app.js) is loaded only after somebody has signed in.
 (() => {
   const $ = i => document.getElementById(i), cfg = window.SB_CONFIG || {}, KEY = 'sb-auth';
   if (window.top !== window.self) { document.body.textContent = ''; return; } // never inside another site
+  // New versions: taken at once when nobody is typing, otherwise a small button asks
+  let touched = false, ready = false, away = 0, asked = 0;
+  for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { touched = true }, { capture: true });
+  const idle = () => window.SB?.busy ? !SB.busy() : ![...document.querySelectorAll('#auth input')].some(i => i.value);
+  const renew = () => { if (window.SB) { SB.keep?.(); SB.going = true } location.reload() };
+  const newer = () => { ready = true; if (window.SB) SB.newer = true; if (!touched && idle()) renew(); else $('newv').hidden = false };
+  $('newv').onclick = renew;
+  let sw = null;
+  const look = () => { asked = Date.now(); return sw ? sw.update() : Promise.reject() };
   if ('serviceWorker' in navigator && window.isSecureContext) {
     let old = navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (old && window.SB) SB.newer = true; old = navigator.serviceWorker.controller }); // used the next time the app is opened
-    navigator.serviceWorker.register('sw.js').then(r => setInterval(() => r.update().catch(() => {}), 36e5)).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (old) newer(); old = navigator.serviceWorker.controller });
+    navigator.serviceWorker.register('sw.js').then(r => { sw = r; asked = Date.now(); setInterval(() => look().catch(() => {}), 18e5) }).catch(() => {});
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { away = Date.now(); return }
+      if (ready && Date.now() - away > 3e4 && idle()) return renew();
+      if (Date.now() - asked > 6e4) look().catch(() => {});
+      touched = false; // just came back: a new version may come in now
+    });
   }
+  window.sbUpdate = async () => {
+    if (ready) { renew(); return 'new' }
+    try { const r = await look(); if (r.installing || r.waiting) { await new Promise(ok => setTimeout(ok, 15e3)); if (ready) renew(); return 'new' } return ready ? 'new' : 'same' } catch { return 'off' }
+  };
   const show = (name, msg = '') => {
     $('app').hidden = $('lock').hidden = true; $('auth').hidden = false;
     for (const f of document.querySelectorAll('#auth form, #auth [data-view]')) f.hidden = f.dataset.view !== name;

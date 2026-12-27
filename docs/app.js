@@ -221,13 +221,15 @@ function status(){
   const c=t==='Saved online'?'sok':t==='Saving online…'||t.startsWith('Loading')?'':'swarn';
   if(!n)status.since=0;else if(!status.since){status.since=Date.now();for(const w of[5100,20100])setTimeout(status,w)}
   const age=status.since?Date.now()-status.since:0,bad=!localOk()||tooBig||n&&(dbFull||(off||asleep)&&age>5e3),slow1=n&&age>2e4;
-  for(const i of['st','st2','st3','st5'])if($(i)){$(i).textContent=i==='st5'&&n&&c==='swarn'?'Not saved online yet':t;$(i).classList.toggle('sok',c==='sok');$(i).classList.toggle('swarn',c==='swarn'&&!!n)}
+  for(const i of['st','st2','st3','st5'])if($(i)){$(i).textContent=i==='st5'&&n&&c==='swarn'?'Not saved online yet':t;$(i).title=t;$(i).classList.toggle('sok',c==='sok');$(i).classList.toggle('sgo',!!n&&c!=='swarn'||t.startsWith('Loading'));$(i).classList.toggle('swarn',c==='swarn'&&!!n)}
   const B=$('sbar'),K=bad?'sbad':slow1?'swait':'',big=!K?'':!localOk()||tooBig?t:bad?'NOT saved online: '+n+(n===1?' change':' changes')+' only here':'Still not saved online… please wait';
   if(B.dataset.k!==K||B.textContent!==big){B.dataset.k=K;B.textContent=big;$('app').classList.toggle('sbon',!!K)}if($('st4'))$('st4').textContent=big;
   document.title=(bad?'NOT SAVED - ':'')+'Sange bezan';
   const u=$('unsent');if(u){u.hidden=localOk()&&!(n&&!asleep&&(off||dbFull));if(!u.hidden)u.innerHTML=!localOk()?'<h2>This device has no room left</h2><p>Keep this page open until it says "Saved online". Then remove old photos or apps from this device.</p>':dbFull?'<h2>The online space is full</h2><p>New changes stay only on this device. Save a backup and tell the person who runs the app.</p>':`<h2>${things(n)} only on this device</h2><p>They go online by themselves when the internet is back. Until then do not sign out, and do not clear this browser.</p>`}
 }
-addEventListener('beforeunload',e=>{if(!LS.off&&(dirty.size||pending().length))e.preventDefault()});
+addEventListener('beforeunload',e=>{if(!LS.off&&!SB.going&&(dirty.size||pending().length))e.preventDefault()});
+SB.busy=()=>!!(dirty.size||pending().length||cur||ed2||openP||$('dlg').open||[...document.querySelectorAll('#pg [data-keep],#lock input')].some(e=>e.value)); // an update waits for this
+SB.keep=()=>ui();
 SB.stop=()=>{ui();clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;if($('dlg').open)$('dlg').close();$('toast').hidden=true}; // the app was opened in another window of this browser
 
 // ---- the things that were changed on two devices
@@ -253,7 +255,7 @@ function clashAsk(){
 }
 
 // ---- your account
-const accH=()=>`<div class="mid2"><h2>Your account</h2><p class="note" style="margin:0 0 12px"><bdi>${esc(SB.email)}</bdi></p><div class="acts pt0"><button class="sec" data-a="apin">${pinD()?'Change PIN':'Choose a PIN'}</button><button class="sec" data-a="apass">Change password</button><button class="sec" data-a="aout">Sign out</button><button class="sec" data-a="aall">Sign out on all devices</button></div><p class="note">Signing out also removes your numbers from this device. They stay in your account.</p></div>`;
+const accH=()=>`<div class="mid2"><h2>Your account</h2><p class="note" style="margin:0 0 12px"><bdi>${esc(SB.email)}</bdi></p><div class="acts pt0"><button class="sec" data-a="apin">${pinD()?'Change PIN':'Choose a PIN'}</button><button class="sec" data-a="apass">Change password</button><button class="sec" data-a="aout">Sign out</button><button class="sec" data-a="aall">Sign out on all devices</button></div><p class="note">Signing out also removes your numbers from this device. They stay in your account.</p><p class="note">App version: ${SB_VERSION}</p><div class="acts pt0"><button class="sec" data-a="upd">Look for a new version</button></div></div>`;
 const unsentN=()=>dirty.size+pending().length;
 const wipeOut=async scope=>{const{error}=await SB.c.auth.signOut({scope});if(error&&scope==='global')return toast('No connection. Try again when the internet is back.');
   clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;for(const k of LS.keys(''))LS.del(k);try{(await FDB).close();indexedDB.deleteDatabase(DBN)}catch{}try{(await DDB).close();indexedDB.deleteDatabase(DDN)}catch{}location.replace(location.pathname)};
@@ -271,7 +273,7 @@ function signOut(scope){
   if(d.open)d.close();d.innerHTML='<div id="so"></div>';d.showModal();const tm=setInterval(draw1,400);draw1();if(unsentN())sync();
 }
 function savedAsk(){
-  const n=unsentN(),d=$('dlg');d.innerHTML=`<h2>${n?things(n)+' not online yet':'Everything is saved online'}</h2><p>${n?'Keep the app open until it says "Saved online". Then it is safe to close it or to sign out.':'It is safe to close the app.'}</p><p class="note">The small text shows "Saved online" or "Saving online". A big coloured line comes only when something could not be saved online.</p><p class="note">On a phone the browser gives no warning when you close the app, so look for "Saved online" first. What you typed stays on this phone and goes online the next time you open the app.</p><div class="acts"><button class="sec" id="sb1">Save a backup</button><button class="pri" id="dno">OK</button></div>`;
+  const n=unsentN(),d=$('dlg');d.innerHTML=`<h2>${n?things(n)+' not online yet':'Everything is saved online'}</h2><p>${n?'Keep the app open until the dot is green. Then it is safe to close it or to sign out.':'It is safe to close the app.'}</p><p class="note"><b>Green dot:</b> saved online. <b>Yellow dot:</b> saving now, wait a moment. A big coloured line comes only when something could not be saved online.</p><p class="note">On a phone the browser gives no warning when you close the app, so look for the green dot first. What you typed stays on this phone and goes online the next time you open the app.</p><div class="acts"><button class="sec" id="sb1">Save a backup</button><button class="pri" id="dno">OK</button></div>`;
   $('dno').onclick=()=>d.close();$('sb1').onclick=()=>{d.close();withPin(backupAsk)};d.showModal();if(n){wait=4000;sync()}
 }
 async function newPass(){
@@ -937,6 +939,7 @@ $('app').addEventListener('click',e=>{
   if(a==='last')return lastAsk();
   if(a==='lastgo'){if(A.dataset.g1)god=A.dataset.g1;return go(A.dataset.p)}
   if(a==='sbar')return savedAsk();
+  if(a==='upd'){A.disabled=true;window.sbUpdate().then(x=>{A.disabled=false;if(x!=='new')toast(x==='same'?'You have the newest version':'No connection. Try again when the internet is back.')});return}
   if(a==='clash')withPin(clashAsk);
   if(a==='aout')signOut('local');
   if(a==='aall')signOut('global');
@@ -1294,7 +1297,7 @@ async function backDo(a,A){
 
 addEventListener('online',()=>{wait=4000;sync()});
 let awayAt=0;
-document.addEventListener('visibilitychange',()=>{ui();if(document.hidden)flushLive();if(document.hidden)awayAt=Date.now();else if(awayAt&&Date.now()-awayAt>AWAY){if(SB.newer&&!dirty.size&&!pending().length&&!cur)return location.reload();lockApp()}if(document.hidden){if(dirty.size)sync()}else sync()});
+document.addEventListener('visibilitychange',()=>{ui();if(document.hidden)flushLive();if(document.hidden)awayAt=Date.now();else if(awayAt&&Date.now()-awayAt>AWAY){lockApp()}if(document.hidden){if(dirty.size)sync()}else sync()});
 navigator.storage?.persist?.().catch(()=>{});
 
 // show the app first; whatever was half typed is put back after that

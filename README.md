@@ -16,7 +16,7 @@ This repository is public, so it holds only the app. **Never put a backup file, 
 4. **GitHub, Settings, Pages:** deploy from the branch `main`, folder `/docs`.
 5. Sign in, then Shop profile, "Open a backup" brings in the numbers from the HTML file.
 
-After changing any file in `docs`, also change the version in the first lines of `docs/sw.js`, or devices keep the old one.
+After changing any file in `docs`, also change the version in the first lines of `docs/sw.js` and the date in the first line of `docs/boot.js`, or devices keep the old one.
 
 ## How the data is kept safe
 
