@@ -28,6 +28,12 @@ After changing any file in `docs`, also change the version in the first lines of
 - One account can hold about 30 MB of pages and 150 MB of files, so one person cannot fill the free space.
 - On the free plan Supabase pauses a project after about a week without use. The app then says so and keeps new changes on the device.
 
+- Every changed or removed page is kept as it was in `docs_old`: all versions for 2 days, then the first and the last one of each day for 400 days, at most 40 MB for one account. Only the database can write or remove them. The page "Get back lost data" reads them.
+- Unsent changes are written twice on the device (localStorage and IndexedDB), so a crash does not lose them. One browser has one active window.
+- Deleting a user in Supabase deletes all of that account, with its earlier versions. Never do that to make space.
+
 ## Backup file
+
+`SANGEBEZAN1\n`, 16 bytes salt, 12 bytes iv, then AES-256-GCM. The key is PBKDF2-SHA256 of the account password, 600,000 rounds. Older backups are open JSON and can still be read. Inside:
 
 Plain JSON: one entry for each page or box, `"<id>": { ... }`, and the photos under `"_files": { "<id>": { "ty": type, "d": base64 } }`. Rows point to photos with `files: [{ "i": "<file id>", "n": name }]`.

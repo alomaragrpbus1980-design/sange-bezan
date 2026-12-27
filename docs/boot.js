@@ -2,9 +2,13 @@
 (() => {
   const $ = i => document.getElementById(i), cfg = window.SB_CONFIG || {}, KEY = 'sb-auth';
   if (window.top !== window.self) { document.body.textContent = ''; return; } // never inside another site
-  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    let old = navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (old && window.SB) SB.newer = true; old = navigator.serviceWorker.controller }); // used the next time the app is opened
+    navigator.serviceWorker.register('sw.js').then(r => setInterval(() => r.update().catch(() => {}), 36e5)).catch(() => {});
+  }
   const show = (name, msg = '') => {
-    $('app').hidden = true; $('auth').hidden = false;
+    $('app').hidden = $('lock').hidden = true; $('auth').hidden = false;
     for (const f of document.querySelectorAll('#auth form, #auth [data-view]')) f.hidden = f.dataset.view !== name;
     $('amsg').textContent = msg; $('amsg').className = 'err';
   };
@@ -26,9 +30,15 @@
     if (started) return; started = true;
     window.SB = { c, uid: user.id, email: user.email || '', asleep, fresh };
     $('auth').hidden = true; $('app').hidden = false;
-    const s = document.createElement('script'); s.src = 'app.js';
-    s.onerror = () => { started = false; show('in', 'The app could not load. Check the internet and open it again.') };
-    document.body.append(s);
+    const load = () => {
+      const s = document.createElement('script'); s.src = 'app.js';
+      s.onerror = () => { started = false; show('in', 'The app could not load. Check the internet and open it again.') };
+      document.body.append(s);
+    };
+    // One window at a time on one device, so two windows never write over each other. The newest one wins.
+    if (!navigator.locks) return load();
+    navigator.locks.request('sb-' + user.id, { steal: true }, () => { load(); return new Promise(() => {}) })
+      .catch(() => { SB.off = true; SB.stop?.(); show('other') });
   };
   c.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && started) location.reload() });
 
@@ -84,4 +94,6 @@
   else if (!u && new URLSearchParams(location.search).has('code')) c.auth.getSession().then(({ data }) => { history.replaceState(null, '', home); data.session ? start(data.session.user, true) : show('in', 'Your email is checked. Sign in now.') });
   else if (u) start(u); // works without internet too
   else show('in');
+  try { if (!u && !reset && Object.keys(localStorage).some(k => /^u\.[^.]+\.sb\.(b|fp)\./.test(k))) $('left').hidden = false } catch {}
+  $('here').onclick = () => location.reload();
 })();

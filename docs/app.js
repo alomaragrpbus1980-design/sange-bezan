@@ -36,20 +36,30 @@ const boxes=new Map();for(const id of LS.keys('sb.d.')){const b=LS.get('sb.d.'+i
 const dirty=new Set(LS.keys('sb.b.').filter(id=>boxes.has(id)));
 const base=new Map(),rev=new Map();for(const[id,b]of boxes){base.set(id,dirty.has(id)?LS.get('sb.b.'+id,null):JSON.stringify(b));const r=LS.get('sb.r.'+id,0);if(r)rev.set(id,r)}
 let Y=LS.get('sb.year',new Date().getFullYear()),FI=LS.get('sb.file','main'),page='home';const inF=d=>(d.f||'main')===FI;
-let cur=null,edit=null,view='all',busy=false,localOk=LS.set('sb.test',1),online=false,slow=false,failed=false,tooBig=false;
+let cur=null,edit=null,view='all',busy=false,online=false,slow=false,failed=false,tooBig=false;
 const wt={get rw(){return boxes.get('weights')?.rw??null},get pw(){return boxes.get('weights')?.pw??null}}; // kg of one empty roll and patti
 const live=(y=Y)=>[...boxes.values()].filter(b=>!b.del&&!b.k&&b.y===y&&inF(b));
 const used=b=>b.n||b.p!=null||b.m.length||b.w.length||b.a.length||hasOff(b)||b.sm||b.sk;
 const copy=x=>JSON.parse(JSON.stringify(x));
 
-function persist(b){if(b)localOk=LS.set('sb.d.'+b.id,b);status()}
+const noRoom=new Set(),kept=(id,ok)=>{ok?noRoom.delete(id):noRoom.add(id);return ok}; // pages this device could not write down
+const localOk=()=>![...noRoom].some(id=>dirty.has(id));
+function persist(b){if(b)kept(b.id,LS.set('sb.d.'+b.id,b));status()}
 function save(b){
   b.t=Math.max(Date.now(),(b.t||0)+1);boxes.set(b.id,b);
-  if(!dirty.has(b.id)){dirty.add(b.id);LS.set('sb.b.'+b.id,base.get(b.id)??null)}
-  persist(b);clearTimeout(save.h);save.h=setTimeout(sync,500);
+  const mark=dirty.has(b.id)&&!noRoom.has(b.id)||LS.set('sb.b.'+b.id,base.get(b.id)??null);dirty.add(b.id); // the mark first: a page without it would never go online
+  persist(b);if(!mark){noRoom.add(b.id);status()}jot(b.id);clearTimeout(save.h);save.h=setTimeout(sync,500);
 }
 const settled=(id,json,r)=>{base.set(id,json);rev.set(id,r);LS.set('sb.r.'+id,r)};
-const clean1=id=>{dirty.delete(id);LS.del('sb.b.'+id)};
+const clean1=id=>{dirty.delete(id);LS.del('sb.b.'+id);jot(id)};
+// The browser writes localStorage down only after some seconds. A second note in its database is written at once, so a crash loses nothing.
+const jot=id=>{if(!LS.off)ddb('readwrite',s=>dirty.has(id)?s.put({b:copy(boxes.get(id)),o:base.get(id)??null},id):s.delete(id),'u').catch(()=>{})};
+async function jotted(){
+  let K,V;try{[K,V]=[await ddb('readonly',s=>s.getAllKeys(),'u'),await ddb('readonly',s=>s.getAll(),'u')]}catch{return}
+  let ch=false;K.forEach((id,n)=>{const{b,o}=V[n],now=boxes.get(id);if(now&&dirty.has(id)&&now.t>=b.t||now&&!dirty.has(id)&&(now.t>b.t||eq(now,b)))return jot(id);
+    boxes.set(id,b);dirty.add(id);base.set(id,o);LS.set('sb.b.'+id,o);persist(b);ch=true});
+  if(ch&&!cur){pickYear();render()}
+}
 
 // ---- two devices changed the same page. Different lines or fields: both stay. The same field: the newer one stays and the other is shown to you.
 const eq=(a,b)=>{if(a===b||(a??null)===(b??null))return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const k=new Set([...Object.keys(a),...Object.keys(b)]);for(const x of k)if(!eq(a[x],b[x]))return false;return true};
@@ -74,17 +84,18 @@ function join2(b,m,t){
   const r=merge3(b,M,T,m.t>=t.t,[],out);r.t=Math.max(m.t||0,t.t||0);return{r,out};
 }
 function mergeRows(a,b){for(const k of['rows','have','owe','offs'])if(b[k]?.length){const res=k==='have'||k==='owe',mine=(a[k]||[]).filter(x=>!res||x.v!=null),h=new Set(mine.map(x=>x.i));a[k]=[...b[k].filter(x=>!h.has(x.i)&&!(res&&mine.some(z=>z.a===x.a))),...mine]}}
-const flying=new Map(),KEEP=['clash','pin']; // pages that are not shop numbers
+let noCur=false,dbFull=false;
+const flying=new Map(),KEEP=['clash','pin','bkp']; // pages that are not shop numbers
 function arrive(id,data,r){ // a page as it is online now. Returns true when the screen has to change
   if((rev.get(id)||0)>=r)return false;const json=JSON.stringify(data),mine=boxes.get(id);let n=data,out=[];
   if(mine&&dirty.has(id)){
     const fl=flying.get(id),b0=base.get(id);let b=b0?JSON.parse(b0):null;
     if(fl&&eq(JSON.parse(fl),data))b=data; // our own change did arrive, only the answer was lost
     if(!b&&mine.nb){n=copy(data);mergeRows(n,mine);n.t=Math.max(data.t||0,mine.t||0)}else({r:n,out}=join2(b,copy(mine),data));
-    settled(id,json,r);
-    const x=copy(n),y=copy(data);delete x.t;delete y.t;if(eq(x,y)){n=data;clean1(id)}else LS.set('sb.b.'+id,json);
-  }else settled(id,json,r);
-  boxes.set(id,n);persist(n);
+    const x=copy(n),y=copy(data);delete x.t;delete y.t;const same1=eq(x,y);if(same1)n=data;
+    boxes.set(id,n);persist(n);if(same1)clean1(id);else if(!LS.set('sb.b.'+id,json))noRoom.add(id);
+  }else{boxes.set(id,n);persist(n)}
+  if(!noRoom.has(id))settled(id,json,r);else{base.set(id,json);rev.set(id,r);LS.del('sb.r.'+id);LS.del('sb.cur');noCur=true}if(dirty.has(id))jot(id); // no room on this device: ask for everything again next time
   if(cur?.id===id){cur=boxes.get(id);edit=null;cur.del?leave():fill(true)}
   if(out.length&&!KEEP.includes(id)){const c=boxes.get('clash')||{id:'clash',k:'clash',t:0,rows:[]};c.rows=[...c.rows,...out.map(o=>({i:rid(),id,...o,at:Date.now()}))].slice(-200);save(c);toast('Changed on two devices. Look at the first page.')}
   return true;
@@ -92,21 +103,22 @@ function arrive(id,data,r){ // a page as it is online now. Returns true when the
 const T=()=>SB.c.from('docs');
 addEventListener('offline',status);
 async function pull(){
-  let from=LS.get('sb.cur',null),ch=false,last=from;const lap=from&&new Date(Date.parse(from)-12e4).toISOString();
+  const all1=Date.now()-LS.get('sb.full',0)>864e5; // once a day everything is compared, not only what is new
+  let from=all1?null:LS.get('sb.cur',null),ch=false,last=from;const lap=from&&new Date(Date.parse(from)-12e4).toISOString();
   for(let a=0;;a+=500){
     let q=T().select('id,data,rev,updated_at').order('updated_at').order('id').range(a,a+499);if(lap)q=q.gte('updated_at',lap);q=q.retry(false);
     const{data,error}=await q;if(error)throw error;
     for(const d of data){ch=arrive(d.id,d.data,d.rev)||ch;last=d.updated_at}
     if(data.length<500)break;
   }
-  if(last!==from)LS.set('sb.cur',last);
+  if(last!==from&&!noCur)LS.set('sb.cur',last);if(all1&&!noCur)LS.set('sb.full',Date.now());
   if(!online){online=true;for(const b of boxes.values())delete b.nb;if(locked()||page==='home')ch=true}
   if(ch){pickYear();render()}
 }
 async function push(){
   const now=[...dirty].filter(id=>boxes.has(id)),fresh=now.filter(id=>!rev.get(id));tooBig=false;let ch=false;
   const sent=id=>{const j=JSON.stringify(boxes.get(id));flying.set(id,j);return JSON.parse(j)};
-  const done=(id,r)=>{const j=flying.get(id);flying.delete(id);settled(id,j,r);if(JSON.stringify(boxes.get(id))===j)clean1(id);else LS.set('sb.b.'+id,j)};
+  const done=(id,r)=>{const j=flying.get(id);flying.delete(id);settled(id,j,r);if(JSON.stringify(boxes.get(id))===j)clean1(id);else{LS.set('sb.b.'+id,j);jot(id)}};
   const again=async id=>{const{data,error}=await T().select('data,rev').eq('id',id).retry(false).maybeSingle();if(error)throw error;if(data){if((rev.get(id)||0)>data.rev)rev.set(id,0);ch=arrive(id,data.data,data.rev)||ch}else{rev.delete(id);LS.del('sb.r.'+id)}flying.delete(id)};
   const bad=e=>{if(e.code==='23514'){tooBig=true;return}throw e};
   for(let a=0;a<fresh.length;a+=40){
@@ -123,24 +135,31 @@ async function push(){
 let wait=4000,asleep=false;
 const sleepH=`<div class="sleep">${$('asleep').innerHTML}</div>`;
 async function sync(){
-  if(busy){sync.more=true;return}busy=true;sync.more=false;status();
-  try{await pull();await push();await syncFiles();failed=false;wait=4000;if(asleep){asleep=false;if(page==='home')render()}}catch(e){failed=true;wait=Math.min(wait*2,6e4);SB.asleep(e).then(z=>{if(z!==asleep){asleep=z;if(page==='home')render()}status()})}
+  if(busy){sync.more=true;return}busy=true;sync.more=false;status();if(!sync.j){sync.j=true;await jotted()}
+  try{await pull();await push();await syncFiles();failed=dbFull=false;daily();wait=4000;if(asleep){asleep=false;if(page==='home')render()}}catch(e){failed=true;dbFull=e?.code==='25006';wait=Math.min(wait*2,6e4);SB.asleep(e).then(z=>{if(z!==asleep){asleep=z;if(page==='home')render()}status()})}
   busy=false;status();clearTimeout(sync.h);
   const left=[...dirty].length||pending().length;
   sync.h=setTimeout(sync,failed?wait:sync.more||left&&!tooBig?600:document.hidden?3e5:2e4);
 }
 const pending=()=>LS.keys('sb.fp.');
+const things=n=>n+(n===1?' change is':' changes are');
 function status(){
-  const wt1=dirty.size||pending().length,t=asleep?(wt1?'The online service is asleep. Your changes are saved on this device.':'The online service is asleep.'):!online&&!boxes.size?(slow||failed?'Your numbers have not loaded. Check the internet.':'Loading your numbers…'):tooBig?'One page is too big to go online. Remove a file or the logo.':!wt1&&online&&!failed&&navigator.onLine!==false?'Saved online':!wt1?'No internet. You can keep working.':!localOk?'Not saved yet, keep this page open':failed||navigator.onLine===false?'Saved on this device. It goes online when the internet is back.':'Saving online…';
-  for(const i of['st','st2','st3'])if($(i))$(i).textContent=t;
+  const n=dirty.size+pending().length,off=failed||navigator.onLine===false;
+  const t=!localOk()?'Not saved! Keep this page open':asleep?(n?things(n)+' only on this device':'The online service is asleep'):!online&&!boxes.size?(slow||failed?'Your numbers have not loaded. Check the internet.':'Loading your numbers…'):tooBig?'One page is too big to go online. Remove a file or the logo.':!n&&online&&!failed&&navigator.onLine!==false?'Saved online':!n?'No internet. You can keep working.':off?things(n)+' only on this device':'Saving online…';
+  const c=t==='Saved online'?'sok':t==='Saving online…'||t.startsWith('Loading')?'':'swarn';
+  for(const i of['st','st2','st3'])if($(i)){$(i).textContent=t;$(i).classList.toggle('sok',c==='sok');$(i).classList.toggle('swarn',c==='swarn')}
+  const u=$('unsent');if(u){u.hidden=localOk()&&!(n&&!asleep&&(off||dbFull));if(!u.hidden)u.innerHTML=!localOk()?'<h2>This device has no room left</h2><p>Keep this page open until it says "Saved online". Then remove old photos or apps from this device.</p>':dbFull?'<h2>The online space is full</h2><p>New changes stay only on this device. Save a backup and tell the person who runs the app.</p>':`<h2>${things(n)} only on this device</h2><p>They go online by themselves when the internet is back. Until then do not sign out, and do not clear this browser.</p>`}
 }
-addEventListener('beforeunload',e=>{if(!localOk&&dirty.size)e.preventDefault()});
+addEventListener('beforeunload',e=>{if(!LS.off&&(dirty.size||pending().length))e.preventDefault()});
+SB.stop=()=>{ui();clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;if($('dlg').open)$('dlg').close();$('toast').hidden=true}; // the app was opened in another window of this browser
 
 // ---- the things that were changed on two devices
 const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done'};
 const vText=(k,v)=>v==null||v===''||Array.isArray(v)&&!v.length?'empty':v===true?'yes':v===false?'no':k==='logo'?'a picture':k==='w'&&Array.isArray(v)?v.map(x=>f(net(x))).join(' + '):Array.isArray(v)?v.map(x=>typeof x==='object'?'…':typeof x==='number'?f(x):x).join(' + '):typeof v==='number'?f(v):String(v);
+const KN={set:'Shop name and logo',weights:'Weight of roll and patti',steps:'Steps',people:'Partners'};
+const docName=(id,d)=>!d?'Page':d.k?(KN[d.k]||d.n||d.name||sName(id.replace(/^.*~/,'').replace(/^\d{4}-/,'').replace(/^(share)-\d{4}$/,'$1'))||'Page')+(d.y||d.sy?' '+(d.y||d.sy):''):'Box '+(d.n||'without a name')+(d.y?' '+d.y:'');
 function clashText(c){
-  const d=boxes.get(c.id);let o=d,n=!d?'':d.k?(d.n||d.name||sName(c.id.replace(/^\d{4}-/,''))||'Page')+(d.y||d.sy?' '+(d.y||d.sy):''):'Box '+(d.n||'without a name');
+  const d=boxes.get(c.id);let o=d,n=docName(c.id,d);
   for(const s of c.p){if(typeof s==='object'){o=(o||[]).find?.(r=>r.i===s.i);if(o)n+=', '+(o.a||o.n||'line')}else o=o?.[s]}
   const k=[...c.p].reverse().find(s=>typeof s==='string');return{n,k:VN[k]||'Value',kept:vText(k,c.kept),lost:vText(k,c.lost)};
 }
@@ -161,8 +180,8 @@ const accH=()=>`<div class="mid2"><h2>Your account</h2><p class="note" style="ma
 async function signOut(scope){
   if(dirty.size||pending().length)await sync();
   const go1=async()=>{const{error}=await SB.c.auth.signOut({scope});if(error&&scope==='global')return toast('No connection. Try again when the internet is back.');
-    clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;for(const k of LS.keys(''))LS.del(k);try{(await FDB).close();indexedDB.deleteDatabase(DBN)}catch{}location.replace(location.pathname)};
-  if(dirty.size||pending().length){ask('Not everything is online yet','','If you sign out now, the changes you made without internet are lost. Stay signed in until it says "Saved online".',()=>{go1()},'Sign out anyway');return}
+    clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;for(const k of LS.keys(''))LS.del(k);try{(await FDB).close();indexedDB.deleteDatabase(DBN)}catch{}try{(await DDB).close();indexedDB.deleteDatabase(DDN)}catch{}location.replace(location.pathname)};
+  if(dirty.size||pending().length){ask('Not everything is online yet','',things(dirty.size+pending().length)+' only on this device. If you sign out now, they are lost for ever. Stay signed in until it says "Saved online".',()=>{go1()},'Sign out anyway');return}
   go1();
 }
 async function newPass(){
@@ -438,7 +457,8 @@ const STEP={
   assets:['Fixed assets','Loans and amounts that do not change','','M12 3l8 3v6c0 5-3.500 7.500-8 9-4.500-1.500-8-4-8-9V6zM9 12l2 2 4-4.500'],
   decor:['Decor','What we paid, and what is left after each year','','M6 11V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4M4.500 10.500A2 2 0 0 1 6.500 12.500V15h11v-2.500a2 2 0 1 1 3.300 1.500L20 19H4l-.8-5a2 2 0 0 1 1.300-3.500zM6.500 19v2M17.500 19v2']
 };
-const BASE=['shop','godams','cash','customers','workers','partners','bills','cheques','bank','expenses'],AFTER=['final','share'],PROF=['profile','people','history','assets','decor'];
+STEP.back=['Get back lost data','Deleted things, earlier versions, a whole earlier day','','M4 5v5h5M4.500 10A8 8 0 1 1 4 13M12 8v4.500l3 2'];
+const BASE=['shop','godams','cash','customers','workers','partners','bills','cheques','bank','expenses'],AFTER=['final','share'],PROF=['profile','people','history','assets','decor','back'];
 const TT={fabric:'Fabric list',discounts:'Discount list',count:'Checklist',discx:'Other discounts'};
 const FOLDER='M3 6h7l2 2h9v11H3z',CAL='M4 5h16v15H4zM4 10h16M8 3v4M16 3v4';
 const ico=p=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
@@ -501,7 +521,7 @@ const shell=()=>{
   if(isP(page)){const h=page.startsWith('h-')?'history':isPt(page)?'people':page;$('side').innerHTML=`${LOGO('lg')}<h2>Shop profile</h2><p><bdi>${esc(setD().name)}</bdi></p>`+PROF.map(k=>`<button data-go="${k}"${h===k?' aria-current="page"':''}>${sIcon(k)}<bdi>${esc(sName(k))}</bdi></button>`).join('');return}
   $('side').innerHTML=`${LOGO('lg')}<h2>Sange bezan</h2><p>Year ${Y}</p>${shown().map(r=>b(r.i)).join('')}<hr>${AFTER.map(b).join('')}<hr>${b('profile')}`;
 };
-const PG={home:homeH,people:peopleH,profile:profileH,history:histH,share:shareH,steps:stepsH,edit:editH,count:countH,fabric:tableH,discounts:tableH,godams:godH,final:finH,decor:decH,bank:listH};
+const PG={back:backH,home:homeH,people:peopleH,profile:profileH,history:histH,share:shareH,steps:stepsH,edit:editH,count:countH,fabric:tableH,discounts:tableH,godams:godH,final:finH,decor:decH,bank:listH};
 function render(){
   shell();if(page==='shop'){draw();return}
   const pg=$('pg'),a=document.activeElement,keep=pg.contains(a)&&a.id?{i:a.id,s:a.selectionStart,e:a.selectionEnd}:null,sc=pg.querySelector('.scroll')?.scrollTop||0,vals=Object.fromEntries([...pg.querySelectorAll('[data-keep]')].map(e=>[e.id,e.value]));
@@ -522,7 +542,7 @@ function route(){
   const id=box&&cur?'box':p;if(trail.at(-2)===id)trail.pop();else if(trail.at(-1)!==id)trail.push(id);
   if(!isPriv(p))openP=false;
   if(p!==page){lkPass=false;ed2=null;pend=[];gq='';calcO=false}
-  page=p;render();const q=after;after=null;q?.();
+  const moved=p!==page;page=p;if(moved)render.p='';render();if(moved||route.n===undefined)draftIn();route.n=1;const q=after;after=null;q?.();
 }
 const go=p=>{if(here()===p)route();else location.hash=p==='home'?'':p};
 const swap=p=>{history.replaceState(null,'','#'+p);trail.pop();route()};
@@ -538,7 +558,7 @@ function homeH(){
   const s=setD(),ys=years();
   return`<div class="scroll"><section class="hero ph"><svg class="fold" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path fill="#fff" opacity=".07" d="M120 0C170 60 110 130 190 200H260C190 130 240 60 200 0z"/><path fill="#000" opacity=".14" d="M200 0C240 60 190 130 260 200H300C240 130 290 60 250 0z"/><path fill="#fff" opacity=".12" d="M250 0C290 60 240 130 300 200H350C300 130 340 70 310 0z"/><path fill="#000" opacity=".16" d="M310 0C340 70 300 130 350 200H380C340 130 380 60 350 0z"/><path fill="#fff" opacity=".09" d="M350 0C380 60 340 130 380 200H400V0z"/></svg>${LOGO('lg')}<div><h1>Sange bezan</h1><p id="st3" role="status"></p></div><button class="lkb" data-look>${ico("M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.600-2.200-.5-1.500.4-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10M7.500 12.500v.01M9.500 8v.01M14.500 8v.01")}Look</button></section><div class="mid">
   <button class="go big prof" data-go="profile">${s.logo?`<img src="${esc(s.logo)}" alt="">`:sIcon('profile')}<span><bdi>${esc(s.name)||'Shop profile'}</bdi><small>Partners, past years, fixed assets and decor</small></span><i aria-hidden="true">›</i></button>
-  ${asleep?sleepH:""}${clashH()}${pinH()}<h2 class="pt">${ys.length?'Choose a year':'Start with a year'}</h2><div class="ys">${ys.map(y=>`<button class="yb" data-year="${y}">${ico(CAL)}${y}</button>`).join('')}<button class="yb new" data-a="year">${ico('M12 5v14M5 12h14')}New year</button></div></div></div>`;
+  <div class="sleep" id="unsent" hidden></div>${asleep?sleepH:""}${clashH()}${pinH()}${bkH()}<h2 class="pt">${ys.length?'Choose a year':'Start with a year'}</h2><div class="ys">${ys.map(y=>`<button class="yb" data-year="${y}">${ico(CAL)}${y}</button>`).join('')}<button class="yb new" data-a="year">${ico('M12 5v14M5 12h14')}New year</button></div></div></div>`;
 }
 // ---- 3. steps
 const tile=k=>{const r=stepD().rows.find(z=>z.i===k);return`<button class="go" data-go="${esc(k)}">${sIcon(k)}<span><bdi>${esc(sName(k))}</bdi>${!r?.n&&STEP[k]?`<small>${STEP[k][1]}</small>`:''}</span><i aria-hidden="true">›</i></button>`};
@@ -695,7 +715,7 @@ function profileH(){
   const s=setD(),other=files().filter(x=>x.id!=='main'||FI!=='main').filter(x=>x.id!==FI);
   return`<div class="scroll"><section class="hero ph"><svg class="fold" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path fill="#fff" opacity=".07" d="M120 0C170 60 110 130 190 200H260C190 130 240 60 200 0z"/><path fill="#000" opacity=".14" d="M200 0C240 60 190 130 260 200H300C240 130 290 60 250 0z"/><path fill="#fff" opacity=".12" d="M250 0C290 60 240 130 300 200H350C300 130 340 70 310 0z"/><path fill="#000" opacity=".16" d="M310 0C340 70 300 130 350 200H380C340 130 380 60 350 0z"/><path fill="#fff" opacity=".09" d="M350 0C380 60 340 130 380 200H400V0z"/></svg>${s.logo?`<img src="${esc(s.logo)}" alt="">`:LOGO('lg')}<div><h1><bdi>${esc(s.name)||'Your shop'}</bdi></h1><p>Shop profile</p></div></section><div class="wide"><div class="tiles">${PROF.slice(1).map(tile).join('')}</div>
   <div class="prg"><div class="mid2"><h2>Look of the app</h2><p class="note" style="margin:0 0 12px">Only for this phone or computer.</p><div class="lk">${lookH()}</div></div><div class="mid2"><h2>Shop name and logo</h2><label>Shop name<input id="sname" dir="auto" value="${esc(s.name)}" autocomplete="off"></label><div class="acts pt0"><button class="sec" data-a="logo">${s.logo?'Change logo':'Add your shop logo'}</button>${s.logo?'<button class="del" data-a="nologo">Remove logo</button>':''}</div><p class="note">They go on top of your PDF and Excel files.</p>
-  <h2 class="pt">Backup</h2><p class="note">Your numbers are saved online by themselves. A backup file is an extra copy for you to keep.</p><div class="acts pt0"><button class="sec" data-a="bk">Save a backup</button><button class="sec" data-a="rs">Open a backup</button></div>
+  <h2 class="pt">Backup</h2><p class="note">Your numbers are saved online by themselves. A backup file is an extra copy for you to keep, with the photos inside. It opens only with your password.</p><div class="acts pt0"><button class="sec" data-a="bk">Save a backup</button><button class="sec" data-a="rs">Open a backup</button></div>
   ${other.length?`<h2 class="pt">Other files you made before</h2><div class="acts pt0">${other.map(x=>`<button class="sec" data-file="${esc(x.id)}"><bdi>${esc(x.n)}</bdi></button>`).join('')}</div>`:''}</div>${accH()}</div></div></div>`;
 }
 function histH(){
@@ -721,7 +741,7 @@ function shRow(i,y=pyear()){ // the first thing typed makes the line real
   return{d,r};
 }
 function shTot(){const B=shBal(pyear());$('sb_p').textContent=f(B.p);$('sb_s').textContent=f(B.s);$('sb_l').textContent=f(B.l)}
-const filesH=(a,o,t)=>`${(a||[]).map(x=>`<div class="fl" data-o="${esc(o)}" data-f="${esc(x.i)}">${ico(STEP.bills[3])}<span><bdi>${esc(x.n)}</bdi><small>${waiting(x.i)?'On this device, going online':'Saved online'}</small></span><button class="sec" data-a="fopen">Open</button><button class="x" data-a="frem" aria-label="Remove ${esc(x.n)}">×</button></div>`).join('')}<div class="acts"><button class="sec" data-a="fadd2" data-o="${esc(o)}">${t}</button></div>`;
+const filesH=(a,o,t)=>`${(a||[]).map(x=>`<div class="fl" data-o="${esc(o)}" data-f="${esc(x.i)}">${ico(STEP.bills[3])}<span><bdi>${esc(x.n)}</bdi><small>${LS.get('sb.fn.'+x.i,0)?'Only on this device':waiting(x.i)?'On this device, going online':'Saved online'}</small></span><button class="sec" data-a="fopen">Open</button><button class="x" data-a="frem" aria-label="Remove ${esc(x.n)}">×</button></div>`).join('')}<div class="acts"><button class="sec" data-a="fadd2" data-o="${esc(o)}">${t}</button></div>`;
 const ownerOf=o=>{const[k,i]=o.split(':');if(k.startsWith('share')){const{d,r}=shRow(i,+k.slice(5));return{d,obj:r}}const d=k==='bank'?list('bank'):ldoc();return{d,obj:k==='bank'?d.rows.find(r=>r.i===i):d}};
 // photos are made smaller before saving, so a phone picture is quick to open
 async function shrink(file){
@@ -780,14 +800,15 @@ $('app').addEventListener('click',e=>{
   if(a==='prem'){const p=ptn(),d=people(),old=[...d.rows];d.rows=d.rows.filter(r=>r!==p);save(d);up('people');toast('Partner removed. The shares stay in the past years.',()=>{d.rows=old;save(d);render()})}
   if(a==='srem'){const d=shareD(+g('.sh').dataset.y),i=g('.sh').dataset.s;undoable(d,'Payment removed',()=>{d.rows=d.rows.filter(r=>r.i!==i);render.p=''})}
   if(a==='logo'){$('file').accept='image/*';$('file').onchange=()=>logo($('file').files[0]);$('file').value='';$('file').click()}
-  if(a==='bk'){A.disabled=true;backup().catch(()=>toast('The backup could not be saved. Try again.')).finally(()=>A.disabled=false)}
+  if(a==='bk')withPin(backupAsk);
+  if(['bone','bver','bday','bloc'].includes(a))backDo(a,A);
   if(a==='clash')withPin(clashAsk);
   if(a==='aout')signOut('local');
   if(a==='aall')signOut('global');
   if(a==='apass')newPass();
   if(a==='apin')newPin();
   if(a==='pset')pinAsk(()=>render());
-  if(a==='rs'){$('file').accept='';$('file').onchange=async()=>{let o,F;try{o=JSON.parse(await $('file').files[0].text());F=o._files||{};delete o._files;if(!Object.keys(o).length||!Object.entries(o).every(([k,d])=>d&&d.id===k&&d.t>=0))throw 0}catch{return toast('This is not a Sange bezan backup file.')}
+  if(a==='rs'){$('file').accept='';$('file').onchange=async()=>{let o,F;try{o=await readBackup($('file').files[0]);if(!o)return;F=o._files||{};delete o._files;if(!Object.keys(o).length||!Object.entries(o).every(([k,d])=>d&&d.id===k&&d.t>=0))throw 0}catch{return toast('This is not a Sange bezan backup file.')}
     openBackup(o,F)};$('file').value='';$('file').click()}
   if(a==='nologo'){const s=setD();undoable(s,'Logo removed',()=>{s.logo=''})}
   if(a==='rrem'){const d=ldoc();undoable(d,'Removed',()=>{d.rows=d.rows.filter(z=>z.i!==ed2);ed2=null;render.p=''})}
@@ -971,11 +992,12 @@ async function syncFiles(){
   for(const i of pending()){
     const b=await idb('readonly',s=>s.get(i)).catch(()=>null);if(!b){LS.del('sb.fp.'+i);continue}
     const ty=FT.includes(b.type)?b.type:'application/octet-stream',{error}=await bucket().upload(fpath(i),b,{contentType:ty,upsert:false});
-    if(/row-level security/i.test(error?.message||'')){LS.del('sb.fp.'+i);toast('Your online space for photos and files is full. This file stays on this device.');continue}
-    if(error&&!/exists|duplicate/i.test(error.message+' '+(error.error||''))){if(['413','415','400'].includes(String(error.statusCode||error.status))){LS.del('sb.fp.'+i);toast('One file could not go online. It stays on this device.');continue}throw error}
+    if(/row-level security/i.test(error?.message||'')){LS.del('sb.fp.'+i);LS.set('sb.fn.'+i,1);toast('Your online space for photos and files is full. This file stays on this device.');continue}
+    if(error&&!/exists|duplicate/i.test(error.message+' '+(error.error||''))){if(['413','415','400'].includes(String(error.statusCode||error.status))){LS.del('sb.fp.'+i);LS.set('sb.fn.'+i,1);toast('One file could not go online. It stays on this device.');continue}throw error}
     LS.del('sb.fp.'+i);if(LS.keys('sb.fp.').length===0&&!cur)render();
   }
-  const gone=LS.keys('sb.fx.').filter(i=>Date.now()-LS.get('sb.fx.'+i,0)>6e5);if(!gone.length)return;const inUse=fileIds(),rm=gone.filter(i=>!inUse.has(i));
+  const gone=LS.keys('sb.fx.').filter(i=>Date.now()-LS.get('sb.fx.'+i,0)>7776e6);if(!gone.length)return; // a removed photo stays 90 days, so an earlier version still has it
+  const inUse=fileIds(),rm=gone.filter(i=>!inUse.has(i));
   if(rm.length){const{error}=await bucket().remove(rm.map(fpath));if(error)throw error;for(const i of rm)await idb('readwrite',s=>s.delete(i)).catch(()=>{})}
   for(const i of gone)LS.del('sb.fx.'+i);
 }
@@ -997,26 +1019,143 @@ async function openFile(z,btn){
   }catch{toast(navigator.onLine===false?'No internet. This file opens when you are online.':'This file is not online yet. Open the app on the device where you added it.')}
   btn.disabled=false;
 }
-async function backup(){
+// ---- what is typed in a form but not added yet also survives closing the page
+const DRAFT='#pg [data-keep]:not(.pin):not([type=password])',dkey=()=>'sb.dr.'+pre()+(isP(page)?'':Y+'-')+page+(page==='godams'?'-'+(gcur()?.id||''):'')+(page==='count'?'-'+cg:'');
+function draftOut(){
+  if(ed2||locked()||TOP.includes(page)||page==='shop')return;const v={};for(const e of document.querySelectorAll(DRAFT))if(e.value.trim())v[e.id]=e.value;
+  Object.keys(v).length?LS.set(dkey(),v):LS.del(dkey());
+}
+function draftIn(){
+  if(ed2||locked()||TOP.includes(page)||page==='shop')return;const v=LS.get(dkey(),null);if(!v)return;
+  if(page==='godams'){const n=Math.max(-1,...Object.keys(v).map(k=>+(/^g_r(\d+)$/.exec(k)?.[1]??-1)));if(n>=gn){slots(n);render()}}
+  for(const i in v)if($(i)&&!$(i).value)$(i).value=v[i];if(page==='godams')gsumUp();
+}
+$('pg').addEventListener('input',draftOut);
+$('app').addEventListener('submit',()=>setTimeout(draftOut));
+
+// ---- backup file: everything with the photos, closed with the password of the account
+const bkAt=()=>boxes.get('bkp')?.at||0,OLD=7*864e5,hasData=()=>[...boxes.values()].some(b=>!b.del&&!KEEP.includes(b.id));
+const daysAgo=t=>{const n=Math.floor((Date.now()-t)/864e5);return n<1?'today':n===1?'yesterday':n+' days ago'};
+const bkH=()=>hasData()&&online&&Date.now()-bkAt()>OLD?`<button class="go big" data-a="bk">${ico('M12 4v11M7.500 11l4.500 4.500 4.500-4.500M4 19h16')}<span>Save a backup file<small>${bkAt()?'The last one was '+daysAgo(bkAt())+'. Save one every week.':'You have no backup file yet. Save one every week.'}</small></span><i aria-hidden="true">›</i></button>`:'';
+const bkey=async(pw,salt)=>crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:6e5},await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+const MAGIC='SANGEBEZAN1\n'; // then 16 bytes salt, 12 bytes iv, and the closed data
+function backupAsk(){
+  const d=$('dlg');d.innerHTML=`<form id="bkf"><h2>Save a backup</h2><p>The file opens only with the password of your account that you have today. Keep it on a USB stick or another computer.</p><label>Your password<input id="bkw" type="password" autocomplete="current-password" required></label><p class="err" id="bke" role="alert"></p><div class="acts"><button type="button" id="dno">Cancel</button><button class="pri">Save the file</button></div></form>`;
+  $('dno').onclick=()=>d.close();if(!d.open)d.showModal();
+  $('bkf').onsubmit=async e=>{e.preventDefault();const b=e.submitter||d.querySelector('.pri'),pw=$('bkw').value;b.disabled=true;$('bke').textContent='';
+    const bad=await passCheck(pw);if(bad){$('bke').textContent=bad;b.disabled=false;return}
+    b.textContent='Making it…';try{const miss=await backup(pw);d.close();if(page==='home')render();toast(miss?miss+(miss===1?' photo or file is':' photos or files are')+' not in the backup. Try again with internet.':'Backup saved in your downloads')}catch{if($('bke'))$('bke').textContent='The backup could not be saved. Try again.';b.disabled=false;b.textContent='Save the file'}};
+}
+async function backup(pw){
   const o=Object.fromEntries(boxes),F={};let miss=0;for(const k of KEEP)delete o[k];
   for(const b of Object.values(o)){const go1=async x=>{if(Array.isArray(x)){for(const y of x)await go1(y)}else if(x&&typeof x==='object'){for(const z of Array.isArray(x.files)?x.files:[])try{const l=await getFile(z);F[z.i]={ty:l.type,d:await b64(l)}}catch{miss++}for(const k in x)if(k!=='files'&&typeof x[k]==='object')await go1(x[k])}};await go1(b)}
-  if(Object.keys(F).length)o._files=F;await give('Sange bezan backup '+new Date().toLocaleDateString('en-CA')+'.json',new Blob([JSON.stringify(o)],{type:'application/json'}));
-  if(miss)toast(miss+(miss===1?' file is':' files are')+' not in the backup. Try again with internet.');
+  if(Object.keys(F).length)o._files=F;
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),data=await crypto.subtle.encrypt({name:'AES-GCM',iv},await bkey(pw,salt),new TextEncoder().encode(JSON.stringify(o)));
+  await give('Sange bezan backup '+new Date().toLocaleDateString('en-CA')+'.sangebezan',new Blob([MAGIC,salt,iv,data],{type:'application/octet-stream'}));
+  if(!miss)save({...boxes.get('bkp'),id:'bkp',k:'bkp',t:boxes.get('bkp')?.t||0,at:Date.now()});return miss;
 }
+// a new closed file, or one of the open .json files from before. Gives nothing when the person cancels.
+async function readBackup(file){
+  const buf=new Uint8Array(await file.arrayBuffer());if(new TextDecoder().decode(buf.slice(0,MAGIC.length))!==MAGIC)return JSON.parse(new TextDecoder().decode(buf));
+  const a=MAGIC.length,d=$('dlg');
+  return new Promise(ok=>{let out=null;
+    d.innerHTML='<form id="bkf"><h2>Open a backup</h2><label>The password you had when you saved it<input id="bkw" type="password" autocomplete="current-password" required></label><p class="err" id="bke" role="alert"></p><div class="acts"><button type="button" id="dno">Cancel</button><button class="pri">Open</button></div></form>';
+    d.addEventListener('close',()=>ok(out),{once:true});$('dno').onclick=()=>d.close();d.showModal();
+    $('bkf').onsubmit=async e=>{e.preventDefault();try{out=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(a+16,a+28)},await bkey($('bkw').value,buf.slice(a,a+16)),buf.slice(a+28))));d.close()}catch{$('bke').textContent='This password does not open the file.'}}});
+}
+// put a set of pages in place of the ones that are there now. The ones there now stay as an earlier version online.
+function putAll(L){
+  const ids=new Set(L.map(d=>d.id));for(const b of[...boxes.values()])if(!ids.has(b.id)&&!b.del&&!KEEP.includes(b.id)){b.del=true;save(b)}
+  for(const d of L){if(KEEP.includes(d.id))continue;const x=copy(d),n=boxes.get(d.id);delete x.nb;x.t=n?.t||0;const p=copy(x),q=copy(n||{});delete p.t;delete q.t;if(!n||!eq(p,q))save(x)}
+  pickYear();
+}
+const nowAll=()=>copy([...boxes.values()].filter(b=>!KEEP.includes(b.id)));
 function openBackup(o,F){
-  for(const k of KEEP)delete o[k];const n=Object.keys(o).length,has=[...boxes.values()].some(b=>!b.del&&!KEEP.includes(b.id));
+  for(const k of KEEP)delete o[k];const n=Object.keys(o).length,has=hasData();
   ask('Open this backup?','',(has?'It replaces the numbers in your account, on all your devices, with the ':'It puts the ')+n+' saved items of the file'+(has?'.':' in your account.'),()=>{
-    const old=copy([...boxes.values()].filter(b=>!KEEP.includes(b.id)));
-    const put=L=>{const ids=new Set(L.map(d=>d.id));for(const b of[...boxes.values()])if(!ids.has(b.id)&&!b.del&&!KEEP.includes(b.id)){b.del=true;save(b)}for(const d of L){const x=copy(d);delete x.nb;x.t=boxes.get(x.id)?.t||0;save(x)}pickYear();go('home');render()};
-    put(Object.values(o));
+    const old=nowAll();putAll(Object.values(o));go('home');render();
     (async()=>{for(const k in F){const t=atob(F[k].d),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);await idb('readwrite',s=>s.put(new Blob([u],{type:F[k].ty}),k));LS.set('sb.fp.'+k,1)}sync()})().catch(()=>toast('The numbers are back, but the photos could not be saved in this browser.'));
-    toast('Backup opened',()=>put(old));
+    toast('Backup opened',()=>{putAll(old);go('home');render()});
   },'Open');
+}
+
+// ---- a daily copy on this device by itself: the last 14 days, and every photo once
+const DDN='sb.days.'+SB.uid;
+const DDB=new Promise((ok,no)=>{try{const q=indexedDB.open(DDN,1);q.onupgradeneeded=()=>{q.result.createObjectStore('d');q.result.createObjectStore('u')};q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}catch(e){no(e)}});DDB.catch(()=>{});
+const ddb=async(m,fn,st='d')=>{const D=await DDB;return new Promise((ok,no)=>{const t=D.transaction(st,m),q=fn(t.objectStore(st));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})};
+const dayOf=(t=Date.now())=>new Date(t).toLocaleDateString('en-CA');
+let dayAt=0,photos=false;
+async function daily(){
+  if(LS.off)return;
+  if(hasData()&&Date.now()-dayAt>36e5){dayAt=Date.now();try{await ddb('readwrite',s=>s.put({at:Date.now(),d:JSON.stringify(nowAll())},dayOf()));const k=(await ddb('readonly',s=>s.getAllKeys())).sort();for(const x of k.slice(0,-14))await ddb('readwrite',s=>s.delete(x))}catch{dayAt=0}}
+  const c=navigator.connection;if(photos||c?.saveData||c?.type==='cellular')return;photos=true; // photos come over Wi-Fi only
+  try{const have=new Set(await idb('readonly',s=>s.getAllKeys())),want=new Map(),go1=x=>{if(Array.isArray(x))x.forEach(go1);else if(x&&typeof x==='object'){if(Array.isArray(x.files))for(const z of x.files)want.set(z.i,z);for(const k in x)if(typeof x[k]==='object')go1(x[k])}};
+    for(const b of boxes.values())if(!b.del)go1(b);for(const[i,z]of want)if(!have.has(i)&&!LS.off)await getFile(z)}catch{}
+  setTimeout(()=>photos=false,6e5);
+}
+
+// ---- get back lost data
+const NOTB=[...KEEP,'weights'],when=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+let vers=null;
+const lineN=(r,d)=>r.a||r.n||(r.d?mon(r.d):'')||(STEP[r.i]?.[0])||'Line',lineV=r=>r.v!=null?f(r.v):r.m?f(sum(r.m))+' m':'';
+// in words: what this earlier version has, and the page now does not
+function diffs(o,n){
+  const out=[];n=n&&!n.del?n:null;if(!n)return['The page is deleted now'];
+  for(const k of new Set([...Object.keys(o),...Object.keys(n)])){if(['id','t','tab','nb','c','k','l','y','f','rev','ck'].includes(k))continue;const a=o[k],b=n[k];if(eq(a,b))continue;
+    if(lines(a||[])&&lines(b||[])&&((a||[]).length||(b||[]).length)){const B=new Map((b||[]).map(r=>[r.i,r])),A=new Set((a||[]).map(r=>r.i));
+      for(const r of a||[]){const z=B.get(r.i);if(!z)out.push(`${lineN(r)} ${lineV(r)}: not there now`);else if(!eq(r,z))out.push(`${lineN(r)}: ${lineV(r)||'other details'}${lineV(r)!==lineV(z)?', now '+(lineV(z)||'empty'):', other details'}`)}
+      const more=(b||[]).filter(r=>!A.has(r.i));for(const r of more)out.push(`${lineN(r)} ${lineV(r)}: was not there yet`)}
+    else out.push(`${VN[k]||(k==='profit'?'Profit':k==='name'?'Shop name':'Details')}: ${vText(k,a)}, now ${vText(k,b)}`)}
+  return out;
+}
+const diffH=a=>a.length?`<ul>${a.slice(0,8).map(t=>`<li><bdi>${esc(t)}</bdi></li>`).join('')}${a.length>8?`<li>and ${a.length-8} more</li>`:''}</ul>`:'<ul><li>The same as now</li></ul>';
+const goneL=()=>{ // things deleted together, like a year with its pages, are one line
+  const D=[...boxes.values()].filter(b=>b.del&&!NOTB.includes(b.id)&&(b.k||used(b))).sort((a,b)=>b.t-a.t),G=[];
+  for(const d of D){const g=G.at(-1);if(g&&g.t-d.t<3000)g.a.push(d);else G.push({t:d.t,a:[d]})}return G.slice(0,60)};
+function backH(){
+  const G=goneL();
+  return`<header class="top"><div class="sum"><h1>Get back lost data</h1></div></header><div class="scroll"><div class="mid">
+  <p class="note">Everything you save is also kept as it was before. Bringing something back never destroys what is there now: it becomes an earlier version too.</p>
+  <h2 class="pt">1. Deleted things</h2>${G.length?G.map(g=>{const ys=[...new Set(g.a.map(d=>d.y||d.sy).filter(Boolean))];return`<div class="bkl"><span><bdi>${esc(g.a.length===1?docName(g.a[0].id,g.a[0]):(ys.length===1?'Year '+ys[0]+', ':'')+g.a.length+' pages and boxes')}</bdi><small>Deleted ${when(g.t)}</small></span><button class="sec" data-a="bone" data-t="${g.t}">Bring back</button></div>`}).join(''):'<p class="note">Nothing is deleted.</p>'}
+  <h2 class="pt">2. One page as it was before</h2><p class="note">For a line that is gone or a number that was changed.</p><div id="bvers">${vers?versH():'<button class="sec" data-a="bver">Show what was changed</button>'}</div>
+  <h2 class="pt">3. The whole app as it was on an earlier day</h2><p class="note">For a big mistake only. Everything goes back to that moment, on all your devices.</p>
+  <div class="form"><label>Day<input id="bd" type="date" max="${dayOf()}" value="${dayOf(Date.now()-864e5)}"></label><label>Time<input id="bt" type="time" value="23:59"></label><button class="sec" data-a="bday">Look at that moment</button></div><p class="err" id="bderr" role="alert"></p>
+  <button class="lnk" data-a="bloc">Use the daily copies on this device</button><p class="note">They also work without internet.</p></div></div>`;
+}
+const versH=()=>vers.length?vers.map(v=>`<div class="bkl"><span><bdi>${esc(docName(v.id,boxes.get(v.id)))}</bdi><small>Changed ${when(v.changed_at)}</small></span><button class="sec" data-a="bver" data-id="${esc(v.id)}">Look</button></div>`).join(''):'<p class="note">Nothing was changed yet since earlier versions are kept.</p>';
+const noNet=()=>toast('This needs the internet. The daily copies on this device work without it.');
+async function backDo(a,A){
+  const d=$('dlg');
+  if(a==='bone'){const g=goneL().find(g=>g.t===+A.dataset.t);if(!g)return;for(const x of g.a){x.del=false;save(x)}pickYear();render();return toast('It is back',()=>{for(const x of g.a){x.del=true;save(x)}render()})}
+  if(a==='bver'&&!A.dataset.id){
+    A.disabled=true;const seen=new Map();try{for(let i=0;i<3;i++){const{data,error}=await SB.c.from('docs_old').select('id,changed_at').order('changed_at',{ascending:false}).range(i*1000,i*1000+999);if(error)throw error;for(const v of data)if(!seen.has(v.id)&&!NOTB.includes(v.id))seen.set(v.id,v);if(data.length<1000)break}}catch{A.disabled=false;return noNet()}
+    vers=[...seen.values()].slice(0,100);if(page==='back')render();return;
+  }
+  if(a==='bver'){
+    const id=A.dataset.id;A.disabled=true;const{data,error}=await SB.c.from('docs_old').select('rev,data,saved_at').eq('id',id).order('rev',{ascending:false}).limit(60);A.disabled=false;if(error)return noNet();
+    const now=boxes.get(id);d.innerHTML=`<h2><bdi>${esc(docName(id,now))}</bdi></h2><p>Choose the version you want. The newest is on top.</p><div class="cls">${data.map((v,n)=>`<div class="bkl"><span>${when(v.saved_at)}</span><button class="sec" data-v="${n}">Bring back</button>${diffH(diffs(v.data,now))}</div>`).join('')||'<p>No earlier version.</p>'}</div><div class="acts"><button id="dno">Close</button></div>`;
+    $('dno').onclick=()=>d.close();d.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const old=copy(boxes.get(id)),put=o=>{const x=copy(o);delete x.nb;x.t=boxes.get(id)?.t||0;save(x);pickYear();render()};put(data[b.dataset.v].data);d.close();toast('It is back as it was',()=>put(old))});d.showModal();return;
+  }
+  const sure=(L,t)=>{
+    L=L.filter(x=>!KEEP.includes(x.id));const live1=L.filter(x=>!x.del),now=nowAll().filter(x=>!x.del),M=new Map(L.map(x=>[x.id,x])),N=new Map(now.map(x=>[x.id,x])),ys=[...new Set(live1.map(x=>x.y).filter(Boolean))].sort();
+    if(!live1.length)return $('bderr').textContent='Nothing was saved in the app at that moment.';
+    const gone=now.filter(x=>!M.has(x.id)||M.get(x.id).del).length,ch=live1.filter(x=>{const n=N.get(x.id);if(!n)return true;const p=copy(x),q=copy(n);delete p.t;delete q.t;return!eq(p,q)}).length;
+    ask('Go back to '+when(t)+'?','',`That moment had ${live1.length} pages and boxes${ys.length?' in '+ys.join(', '):''}. ${ch} would change back, and ${gone} that you made after it would be deleted. You can undo this right after, or here later.`,()=>{const old=nowAll();putAll(L);go('home');render();toast('Everything is as it was on '+when(t),()=>{putAll(old);render()})},'Go back');
+  };
+  if(a==='bday'){
+    $('bderr').textContent='';const t=new Date($('bd').value+'T'+($('bt').value||'23:59')+':59.999');if(isNaN(t))return $('bderr').textContent='Choose a day.';A.disabled=true;
+    const L=[];try{if(dirty.size)await sync();for(let i=0;;i+=500){const{data,error}=await SB.c.rpc('docs_at',{moment:t.toISOString()}).order('id').range(i,i+499);if(error)throw error;L.push(...data.map(x=>x.data));if(data.length<500)break}}catch{A.disabled=false;return noNet()}A.disabled=false;return sure(L,Math.min(+t,Date.now()));
+  }
+  if(a==='bloc'){
+    let K=[];try{K=(await ddb('readonly',s=>s.getAllKeys())).sort().reverse()}catch{}if(!K.length)return toast('There is no daily copy on this device yet.');
+    d.innerHTML=`<h2>Daily copies on this device</h2><div class="cls">${K.map(k=>`<div class="bkl"><span>${when(k+'T12:00').replace(/,? 12:00/,'')}</span><button class="sec" data-k="${k}">Look</button></div>`).join('')}</div><div class="acts"><button id="dno">Close</button></div>`;
+    $('dno').onclick=()=>d.close();d.querySelectorAll('[data-k]').forEach(b=>b.onclick=async()=>{const z=await ddb('readonly',s=>s.get(b.dataset.k));d.close();sure(JSON.parse(z.d),z.at)});d.showModal();
+  }
 }
 
 addEventListener('online',()=>{wait=4000;sync()});
 let awayAt=0;
-document.addEventListener('visibilitychange',()=>{ui();if(document.hidden)awayAt=Date.now();else if(awayAt&&Date.now()-awayAt>AWAY)lockApp();if(document.hidden){if(dirty.size)sync()}else sync()});
+document.addEventListener('visibilitychange',()=>{ui();if(document.hidden)awayAt=Date.now();else if(awayAt&&Date.now()-awayAt>AWAY){if(SB.newer&&!dirty.size&&!pending().length&&!cur)return location.reload();lockApp()}if(document.hidden){if(dirty.size)sync()}else sync()});
 navigator.storage?.persist?.().catch(()=>{});
 
 // show the app first; whatever was half typed is put back after that
@@ -1027,4 +1166,5 @@ function restore(h){
 }
 if(!files().some(x=>x.id===FI))FI='main';pickYear();if(!SB.fresh)lockApp();route();status();sync();setTimeout(()=>{slow=true;status()},12000);
 restore();
+if(SB.off)SB.stop();
 }
