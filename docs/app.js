@@ -426,12 +426,12 @@ function parts(){
 const listN={},allOpen=new Set();
 function longList(id,n,t,few){
   const el=$(id),many=n>few,was=listN[id],mine=was?.b===cur.id;if(mine&&n>was.n)allOpen.delete(id);if(!mine)allOpen.delete(id);
-  const full=allOpen.has(id),box=[...el.closest('#pm,#pw,#pa,.disc').querySelectorAll('.add')].at(-1);let h=$('h_'+id);
-  if(!h){h=document.createElement('div');h.id='h_'+id;h.className='lh';box.append(h)}
+  const full=allOpen.has(id),kg=id==='cw',box=kg?$('pw').querySelector('.k3'):el.closest('#pm,#pa,.disc').querySelector('.add');let h=$('h_'+id);
+  if(!h){h=document.createElement('div');h.id='h_'+id;h.className='lh';kg?el.before(h):box.append(h)}
   el.classList.toggle('many',many&&!full);h.hidden=!many;h.innerHTML=many?`<b>${t}</b><button type="button" class="lnk" data-all="${id}" aria-expanded="${full}">${full?'Make it small':'Show all'}</button>`:'';
   const on=el.querySelector('.ed1');if(many&&!full){if(on)el.scrollTop=on.offsetTop-el.offsetTop-el.clientHeight/2;else el.scrollTop=!mine||n>was.n?el.scrollHeight:was.s}
   if(mine&&n===was.n+1&&el.lastElementChild)el.lastElementChild.classList.add('newest');
-  if(many&&!full&&mine&&n>was.n&&box.contains(document.activeElement)){ // with the keyboard open there is little room: the input goes to the top, the list right under it
+  if(many&&!full&&mine&&n>was.n&&(kg?$('pw'):box).contains(document.activeElement)){ // with the keyboard open there is little room: the input goes to the top, the list right under it
     const v=visualViewport,end=(v?v.height+v.offsetTop:innerHeight)-4,I=$('in');if(el.getBoundingClientRect().bottom>end)I.scrollTop+=box.getBoundingClientRect().top-I.getBoundingClientRect().top}
   listN[id]={b:cur.id,n,s:el.scrollTop};el.onscroll=()=>{if(listN[id])listN[id].s=el.scrollTop};
 }

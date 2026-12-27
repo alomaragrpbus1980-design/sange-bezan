@@ -250,3 +250,4 @@ dialog{border:1px solid var(--thin);border-radius:18px;padding:20px;box-shadow:0
 .chips.many{max-height:122px;overflow-y:auto;overscroll-behavior:contain;gap:5px;align-content:flex-start;border:1px solid var(--thin);border-radius:12px;padding:6px;margin-top:2px}.chips.many:not(.long) button{min-height:32px;padding:0 9px;font-size:15px}.chips.long.many{max-height:150px}.chips .newest{outline:2px solid var(--pen);outline-offset:-2px}
 .rolls:not(.full){max-height:248px;overflow-y:auto;overscroll-behavior:contain}
 @media(min-width:900px){.chips.many{max-height:200px}.rall{display:none}}
+#pw .add{position:static}#h_cw{margin-top:6px}
