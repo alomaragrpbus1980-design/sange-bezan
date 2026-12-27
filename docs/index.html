@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' https://ktrqlwjldftqqowyqlox.supabase.co; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#1c3aa9">
@@ -54,7 +54,7 @@
     <div class="hint" id="same" hidden></div>
     <div class="calc" id="calc"></div>
     <div class="tabs" id="tabs"><button data-t="m">Metres</button><button data-t="w">Kg</button><button data-t="a">Whole amount</button></div>
-    <div id="pm"><div class="add"><label>Metres<input id="im" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="m" hidden>Remove</button><button type="button" class="sec minus" data-minus="im" aria-label="Minus, for sold metres">− Sold</button><button class="pri" data-add="m">Add</button></div></div><p class="err" id="em"></p><p class="note">Sold some of it? Write it with a minus, like −11. It only lowers the metres and is not a discount.</p><div class="chips" id="cm"></div></div>
+    <div id="pm"><div class="add"><label>Metres<input id="im" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="m" hidden>Remove</button><button type="button" class="sec minus" data-minus="im" aria-label="Minus, for sold metres">− Sold</button><button class="pri" data-add="m">Add</button></div></div><p class="err" id="em"></p><div class="chips" id="cm"></div><p class="note">Sold some of it? Write it with a minus, like −11. It only lowers the metres and is not a discount.</p></div>
     <div id="pw">
       <div class="sang"><label>Sang metres<input id="sm" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label><span>=</span><label>Sang kg<input id="sk" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label></div>
       <div class="k3"><label>Kg on scale<input id="wk" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label><label class="ro">Rolls<input id="wr" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><label class="ro">Patti<input id="wp" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label></div>

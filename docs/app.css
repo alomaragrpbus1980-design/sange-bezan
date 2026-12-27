@@ -246,3 +246,7 @@ dialog{border:1px solid var(--thin);border-radius:18px;padding:20px;box-shadow:0
 #st2.sok::before,#st3.sok::before,#st5.sok::before{background:#2fc46f}#st2.sgo::before,#st3.sgo::before,#st5.sgo::before{background:#ffc928}#st2.swarn::before,#st3.swarn::before,#st5.swarn::before{background:#e5304f}
 .back #st2.swarn,#st3.swarn{background:none;padding:0}
 #newv{position:fixed;z-index:4;bottom:calc(14px + env(safe-area-inset-bottom));inset-inline:0;margin:auto;width:fit-content;background:var(--ink);color:var(--bg);border-radius:99px;padding:0 20px;min-height:46px;font-weight:700;box-shadow:0 4px 16px #0005}
+.in .add{position:sticky;top:-12px;z-index:1;background:var(--bg);padding-block:6px 4px}.lh{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px}.lh .lnk{margin:0;padding:0 4px;min-height:36px;white-space:nowrap}
+.chips.many{max-height:122px;overflow-y:auto;overscroll-behavior:contain;gap:5px;align-content:flex-start;border:1px solid var(--thin);border-radius:12px;padding:6px;margin-top:2px}.chips.many:not(.long) button{min-height:32px;padding:0 9px;font-size:15px}.chips.long.many{max-height:150px}.chips .newest{outline:2px solid var(--pen);outline-offset:-2px}
+.rolls:not(.full){max-height:248px;overflow-y:auto;overscroll-behavior:contain}
+@media(min-width:900px){.chips.many{max-height:200px}.rall{display:none}}

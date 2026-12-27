@@ -418,7 +418,22 @@ function parts(){
   $('ed').textContent=c.met<0||c.kg<0||c.total<0?c.gross<0?'More metres are sold than what is in this box. Check the minus numbers.':'The discount is more than what is in this box.':'';
   $('tm').setAttribute('aria-pressed',b.cm);$('ta').setAttribute('aria-pressed',b.ca);
   for(const k in F){const on=edit?.k===k;document.querySelector(`[data-rem="${k}"]`).hidden=!on;document.querySelector(`[data-add="${k}"]`).textContent=on?'Save':k==='d'?'Take off':'Add'}
+  longList('cm',b.m.length,plus(b.m).length+(plus(b.m).length===1?' roll, ':' rolls, ')+f(sum(b.m))+' m',8);
+  longList('cw',b.w.length,b.w.length+' weighings, '+f(sum(b.w.map(net)))+' kg',3);longList('ca',b.a.length,b.a.length+' amounts, AED '+f(sum(b.a)),6);longList('cd',$('cd').children.length,$('cd').children.length+' discounts',6);
   same();
+}
+// many numbers in one box: the list stays small and scrolls inside itself with the newest in sight, so the input never moves away
+const listN={},allOpen=new Set();
+function longList(id,n,t,few){
+  const el=$(id),many=n>few,was=listN[id],mine=was?.b===cur.id;if(mine&&n>was.n)allOpen.delete(id);if(!mine)allOpen.delete(id);
+  const full=allOpen.has(id),box=[...el.closest('#pm,#pw,#pa,.disc').querySelectorAll('.add')].at(-1);let h=$('h_'+id);
+  if(!h){h=document.createElement('div');h.id='h_'+id;h.className='lh';box.append(h)}
+  el.classList.toggle('many',many&&!full);h.hidden=!many;h.innerHTML=many?`<b>${t}</b><button type="button" class="lnk" data-all="${id}" aria-expanded="${full}">${full?'Make it small':'Show all'}</button>`:'';
+  const on=el.querySelector('.ed1');if(many&&!full){if(on)el.scrollTop=on.offsetTop-el.offsetTop-el.clientHeight/2;else el.scrollTop=!mine||n>was.n?el.scrollHeight:was.s}
+  if(mine&&n===was.n+1&&el.lastElementChild)el.lastElementChild.classList.add('newest');
+  if(many&&!full&&mine&&n>was.n&&box.contains(document.activeElement)){ // with the keyboard open there is little room: the input goes to the top, the list right under it
+    const v=visualViewport,end=(v?v.height+v.offsetTop:innerHeight)-4,I=$('in');if(el.getBoundingClientRect().bottom>end)I.scrollTop+=box.getBoundingClientRect().top-I.getBoundingClientRect().top}
+  listN[id]={b:cur.id,n,s:el.scrollTop};el.onscroll=()=>{if(listN[id])listN[id].s=el.scrollTop};
 }
 function same(){
   const s=cur.p==null?[]:live().filter(x=>x.id!==cur.id&&x.p===cur.p),el=$('same');
@@ -486,6 +501,7 @@ for(const k in F)F[k].forEach(i=>$(i).oninput=()=>{$('e'+k).textContent='';if(k=
 const nxt={n:()=>$('p').focus(),p:()=>$(cur.tab==='w'?(cur.sm?'wk':'sm'):F[cur.tab][0]).focus(),sm:()=>$('sk').focus(),sk:()=>$('wk').focus(),wk:()=>$('wk').value.trim()||!cur.w.length?(document.querySelector('.ro').hidden?add('w'):$('wr').focus()):nextBox(),wr:()=>add('w'),wp:()=>add('w'),wx:()=>add('w'),im:()=>$('im').value.trim()||!cur.m.length?add('m'):nextBox(),ia:()=>add('a'),id:()=>add('d')};
 $('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&nxt[e.target.id]){e.preventDefault();nxt[e.target.id]()}});
 $('in').addEventListener('click',e=>{
+  const al=e.target.closest('[data-all]');if(al){const id=al.dataset.all;allOpen.has(id)?allOpen.delete(id):allOpen.add(id);if(listN[id])listN[id].s=1e6;parts();return}
   const g=s=>e.target.closest(s),t=g('[data-t]'),a=g('[data-add]'),r=g('[data-rem]'),c=g('[data-k]'),j=g('[data-join]');
   if(t){if(!flush())return;cur.tab=t.dataset.t;LS.set('sb.tab',cur.tab);if(used(cur))save(cur);fill();$(cur.tab==='w'&&!cur.sm?'sm':F[cur.tab][0]).focus()}
   if(a)add(a.dataset.add);
@@ -748,11 +764,11 @@ function godH(){
   const v=num(gq),q=gq.toLowerCase(),rs=g.rows.filter(r=>!q||r.n.toLowerCase().includes(q)||r.p===v);
   return head(sName('godams'),godT())+`<div class="tabsg">${all.map(x=>`<button data-g="${esc(x.id)}" aria-pressed="${x===g}"><bdi>${esc(x.n)}</bdi></button>`).join('')}<button data-a="gnew">New godam</button></div><div class="scroll">${lastH()}
   <div class="pad"><h2><bdi>${esc(g.n)}</bdi>: ${f(gsum(g))}</h2><div class="acts"><button class="sec" data-a="gimp">Bring in Excel or PDF</button><button class="sec" data-a="gren">Rename</button><button class="del" data-a="gdel">Delete godam</button></div></div>
-  <form class="form" id="gf"><label>Fabric name<input id="g_n" data-keep dir="auto" autocomplete="off" enterkeyhint="next" value="${esc(e?.n||'')}"></label><label>Price<input id="g_p" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${e?.p??''}"></label><fieldset class="rolls"><legend>Metres of each roll <b id="gtot"></b></legend>${[...Array(gn)].map((_,n)=>`<label><span>${n+1}</span><input id="g_r${n}" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="Roll ${n+1}" value="${pend[n]??''}"></label>`).join('')}</fieldset><div class="btns"><button class="pri">${e?'Save':'Add fabric'}</button><button type="button" class="sec minus" data-minus="g">− Sold</button><button type="button" class="sec" data-a="groll">More rolls</button>${e?'<button type="button" class="sec" data-a="gcan">Cancel</button><button type="button" class="rem" data-a="grem">Remove fabric</button>':''}</div><p class="err" id="gerr"></p></form>
+  <form class="form" id="gf"><label>Fabric name<input id="g_n" data-keep dir="auto" autocomplete="off" enterkeyhint="next" value="${esc(e?.n||'')}"></label><label>Price<input id="g_p" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${e?.p??''}"></label><fieldset class="rolls${gAll?' full':''}"><legend>Metres of each roll <b id="gtot"></b></legend>${[...Array(gn)].map((_,n)=>`<label><span>${n+1}</span><input id="g_r${n}" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="Roll ${n+1}" value="${pend[n]??''}"></label>`).join('')}</fieldset><div class="btns"><button class="pri">${e?'Save':'Add fabric'}</button><button type="button" class="sec minus" data-minus="g">− Sold</button><button type="button" class="sec" data-a="groll">More rolls</button>${gn>16?`<button type="button" class="sec rall" data-a="gall">${gAll?'Make it small':'Show all rolls'}</button>`:''}${e?'<button type="button" class="sec" data-a="gcan">Cancel</button><button type="button" class="rem" data-a="grem">Remove fabric</button>':''}</div><p class="err" id="gerr"></p></form>
   ${searchH(g.rows.length)}${rs.length?`<p class="note tip">Tap a fabric to change its rolls.</p><table class="c4"><thead><tr><th class="b">Fabric</th><th class="b rc">Rolls</th><th class="b">Price</th><th class="b">Metres</th><th class="b">AED</th></tr></thead><tbody>${rs.map(r=>`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}"><td><button class="nm"><bdi>${esc(r.n)}</bdi></button>${r.m.length>1?`<small class="rs">${runs(r.m,' rolls')}</small>`:''}</td><td class="rc">${r.m.length>1?runs(r.m,' rolls'):r.m.length?'1 roll':''}</td><td>${f(r.p||0,3)}</td><td>${f(gm(r))}</td><td>${f(gv(r))}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><p>${q?'Nothing found.':'No fabric in this godam yet.'}</p></div>`}</div>`;
 }
 const look={m:'auto',c:'blue',...LS.get('sb.look',{})};
-let gn=12;
+let gn=12,gAll=false;
 const slots=n=>gn=Math.max(12,Math.ceil((n+1)/4)*4);
 const rollIn=()=>[...$('pg').querySelectorAll('.rolls input')];
 // the minus button: the number keyboard of many phones has no minus
@@ -957,6 +973,7 @@ $('app').addEventListener('click',e=>{
   if(a==='gnew')ask('New godam','Name of the godam','Godam '+(godams().length+1),v=>{if(!v)return'Type a name.';const d={id:rid(),k:'godam',c:Date.now(),t:0,y:Y,n:v,rows:[],...own()};save(d);god=d.id;ed2=null;pend=[];render.p='';render()},'Add');
   if(a==='gren'){const d=gcur();ask('Rename godam','Name of the godam',d.n,v=>{if(!v)return'Type a name.';d.n=v;save(d);render()})}
   if(a==='gdel'){const d=gcur();undoable(d,'Godam deleted',()=>{d.del=true;ed2=null;pend=[];render.p=''})}
+  if(a==='gall'){gAll=!gAll;pend=rollIn().map(i=>i.value);render();return}
   if(a==='groll'){gn+=4;render();$('g_r'+(gn-4)).focus()}
   if(a==='gcan'){ed2=null;pend=[];slots(0);render.p='';render()}
   if(a==='grem'){const d=gcur();undoable(d,'Removed',()=>{d.rows=d.rows.filter(z=>z.i!==ed2);ed2=null;pend=[];render.p=''})}
