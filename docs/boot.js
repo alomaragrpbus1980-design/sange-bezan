@@ -22,9 +22,9 @@
     try { return (await fetch('ping.txt?' + Date.now(), { cache: 'no-store' })).ok } catch { return false }
   };
   let started = false;
-  const start = user => {
+  const start = (user, fresh = false) => { // fresh: the password was typed just now, so the PIN is not asked again
     if (started) return; started = true;
-    window.SB = { c, uid: user.id, email: user.email || '', asleep };
+    window.SB = { c, uid: user.id, email: user.email || '', asleep, fresh };
     $('auth').hidden = true; $('app').hidden = false;
     const s = document.createElement('script'); s.src = 'app.js';
     s.onerror = () => { started = false; show('in', 'The app could not load. Check the internet and open it again.') };
@@ -35,6 +35,10 @@
   const say = e => {
     const k = e?.code || '', m = e?.message || '';
     if (k === 'invalid_credentials') return 'The email or the password is not right.';
+    if (k === 'email_not_confirmed') return 'This account still waits for its email link. Open the email, then sign in.';
+    if (k === 'user_already_exists' || k === 'email_exists') return 'This email already has an account. Sign in instead.';
+    if (k === 'email_address_invalid' || k === 'validation_failed') return 'Check the email address.';
+    if (k === 'email_address_not_authorized' || k === 'signup_disabled') return 'New accounts are not open yet. Tell the person who gave you this app.';
     if (k === 'over_request_rate_limit' || k === 'over_email_send_rate_limit' || e?.status === 429) return 'Too many tries. Wait a few minutes and try again.';
     if (k === 'weak_password') return 'This password is too easy. Use at least 12 letters and numbers.';
     if (k === 'same_password') return 'This is already your password. Choose a new one.';
@@ -48,25 +52,36 @@
   });
   form('fin', async () => {
     const { data, error } = await c.auth.signInWithPassword({ email: $('l_e').value.trim(), password: $('l_p').value });
-    if (error) throw error; $('l_p').value = ''; start(data.user);
+    if (error) throw error; $('l_p').value = ''; start(data.user, true);
+  });
+  form('fup', async () => {
+    const p = $('u_p').value, email = $('u_e').value.trim(), no = t => { $('amsg').className = 'err'; $('amsg').textContent = t };
+    if (p.length < 12) return no('Use at least 12 letters and numbers.');
+    const { data, error } = await c.auth.signUp({ email, password: p, options: { emailRedirectTo: home } });
+    if (error) throw error;
+    if (data.session) { $('u_p').value = ''; return start(data.user, true) }
+    if (data.user && !data.user.identities?.length) return no('This email already has an account. Sign in instead.');
+    $('u_p').value = ''; $('l_e').value = email; show('in'); $('amsg').className = 'okm'; $('amsg').textContent = 'Almost ready. Open the link in the email we sent you, then sign in here.';
   });
   form('fforgot', async () => {
     const { error } = await c.auth.resetPasswordForEmail($('f_e').value.trim(), { redirectTo: home + '?reset=1' });
     if (error) throw error;
-    show('in'); $('amsg').className = 'okm'; $('amsg').textContent = 'If this email has an account, a link is on its way. Open the link in this same browser.';
+    show('in'); $('amsg').className = 'okm'; $('amsg').textContent = 'If this email has an account, a link is on its way. Open the link in this same browser. If nothing comes, tell the person who gave you this app.';
   });
   form('fnew', async () => {
     const p = $('n_p').value; if (p.length < 12) { $('amsg').className = 'err'; $('amsg').textContent = 'Use at least 12 letters and numbers.'; return }
     const { data, error } = await c.auth.updateUser({ password: p });
-    if (error) throw error; $('n_p').value = ''; history.replaceState(null, '', home); start(data.user);
+    if (error) throw error; $('n_p').value = ''; history.replaceState(null, '', home); start(data.user, true);
   });
   $('toforgot').onclick = () => { $('f_e').value = $('l_e').value; show('forgot') };
-  $('tologin').onclick = () => show('in');
+  $('toup').onclick = () => { $('u_e').value = $('l_e').value; show('up') };
+  for (const b of document.querySelectorAll('[data-in]')) b.onclick = () => show('in');
   for (const b of document.querySelectorAll('[data-eye]')) b.onclick = () => { const i = $(b.dataset.eye), on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.textContent = on ? 'Hide' : 'Show' };
 
   const u = saved();
   if (badLink) { history.replaceState(null, '', home); if (!u) return show('in', 'This link is old or already used. Ask for a new one.') }
   if (reset && !badLink) c.auth.getSession().then(({ data }) => { history.replaceState(null, '', home + '?reset=1'); data.session ? show('new') : show('in', 'Open the link in the same browser where you asked for it, or ask for a new one.') });
+  else if (!u && new URLSearchParams(location.search).has('code')) c.auth.getSession().then(({ data }) => { history.replaceState(null, '', home); data.session ? start(data.session.user, true) : show('in', 'Your email is checked. Sign in now.') });
   else if (u) start(u); // works without internet too
   else show('in');
 })();

@@ -4,6 +4,7 @@ select id as a from auth.users order by id limit 1 \gset
 select id as b from auth.users order by id offset 1 limit 1 \gset
 create function pg_temp.fails(q text) returns text language plpgsql as $$ declare n bigint; begin execute q; get diagnostics n = row_count; return case when n = 0 then 'blocked' else 'ALLOWED' end; exception when others then return 'blocked'; end $$;
 create function pg_temp.sees(q text) returns bigint language plpgsql as $$ declare n bigint; begin execute q into n; return n; end $$;
+create function pg_temp.many() returns boolean language plpgsql as $$ begin for i in 1..299 loop insert into storage.objects(bucket_id,name) values ('files', auth.uid()::text || '/many' || i); end loop; return true; end $$;
 grant execute on all functions in schema pg_temp to anon, authenticated;
 set local role authenticated;
 select set_config('request.jwt.claims', json_build_object('sub', :'a', 'role', 'authenticated')::text, true) \g /dev/null
@@ -20,6 +21,9 @@ select 'empty the table' as test, pg_temp.fails('truncate public.docs');
 select 'too big' as test, pg_temp.fails($q$insert into public.docs(id,data) values ('big', jsonb_build_object('x', repeat('a',1000001)))$q$);
 select 'put a file in another folder' as test, pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''files'',%L)', :'b' || '/x'));
 select 'put a file outside a folder' as test, pg_temp.fails('insert into storage.objects(bucket_id,name) values (''files'',''x'')');
+select 'fill the database' as test, pg_temp.fails($q$insert into public.docs(id,data) select 'f'||g, jsonb_build_object('x', (select string_agg(md5(random()::text||g||i), '') from generate_series(1,29000) i)) from generate_series(1,60) g$q$);
+select pg_temp.many() \g /dev/null
+select 'fill the file space' as test, pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''files'',%L)', :'a' || '/more'));
 select set_config('request.jwt.claims', json_build_object('sub', :'b', 'role', 'authenticated')::text, true) \g /dev/null
 select 'other account sees rows' as test, case when pg_temp.sees('select count(*) from public.docs where id = ''t-cash''') = 0 then 'blocked' else 'ALLOWED' end;
 select 'other account changes rows' as test, pg_temp.fails('update public.docs set data=''{}'' where id = ''t-cash''');

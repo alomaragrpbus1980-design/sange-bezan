@@ -36,7 +36,8 @@ const boxes=new Map();for(const id of LS.keys('sb.d.')){const b=LS.get('sb.d.'+i
 const dirty=new Set(LS.keys('sb.b.').filter(id=>boxes.has(id)));
 const base=new Map(),rev=new Map();for(const[id,b]of boxes){base.set(id,dirty.has(id)?LS.get('sb.b.'+id,null):JSON.stringify(b));const r=LS.get('sb.r.'+id,0);if(r)rev.set(id,r)}
 let Y=LS.get('sb.year',new Date().getFullYear()),FI=LS.get('sb.file','main'),page='home';const inF=d=>(d.f||'main')===FI;
-let wt=LS.get('sb.weights',{rw:.2,pw:.5}),cur=null,edit=null,view='all',busy=false,localOk=LS.set('sb.test',1),online=false,slow=false,failed=false,tooBig=false;
+let cur=null,edit=null,view='all',busy=false,localOk=LS.set('sb.test',1),online=false,slow=false,failed=false,tooBig=false;
+const wt={get rw(){return boxes.get('weights')?.rw??null},get pw(){return boxes.get('weights')?.pw??null}}; // kg of one empty roll and patti
 const live=(y=Y)=>[...boxes.values()].filter(b=>!b.del&&!b.k&&b.y===y&&inF(b));
 const used=b=>b.n||b.p!=null||b.m.length||b.w.length||b.a.length||hasOff(b)||b.sm||b.sk;
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -73,7 +74,7 @@ function join2(b,m,t){
   const r=merge3(b,M,T,m.t>=t.t,[],out);r.t=Math.max(m.t||0,t.t||0);return{r,out};
 }
 function mergeRows(a,b){for(const k of['rows','have','owe','offs'])if(b[k]?.length){const res=k==='have'||k==='owe',mine=(a[k]||[]).filter(x=>!res||x.v!=null),h=new Set(mine.map(x=>x.i));a[k]=[...b[k].filter(x=>!h.has(x.i)&&!(res&&mine.some(z=>z.a===x.a))),...mine]}}
-const flying=new Map();
+const flying=new Map(),KEEP=['clash','pin']; // pages that are not shop numbers
 function arrive(id,data,r){ // a page as it is online now. Returns true when the screen has to change
   if((rev.get(id)||0)>=r)return false;const json=JSON.stringify(data),mine=boxes.get(id);let n=data,out=[];
   if(mine&&dirty.has(id)){
@@ -85,7 +86,7 @@ function arrive(id,data,r){ // a page as it is online now. Returns true when the
   }else settled(id,json,r);
   boxes.set(id,n);persist(n);
   if(cur?.id===id){cur=boxes.get(id);edit=null;cur.del?leave():fill(true)}
-  if(out.length&&id!=='clash'){const c=boxes.get('clash')||{id:'clash',k:'clash',t:0,rows:[]};c.rows=[...c.rows,...out.map(o=>({i:rid(),id,...o,at:Date.now()}))].slice(-200);save(c);toast('Changed on two devices. Look at the first page.')}
+  if(out.length&&!KEEP.includes(id)){const c=boxes.get('clash')||{id:'clash',k:'clash',t:0,rows:[]};c.rows=[...c.rows,...out.map(o=>({i:rid(),id,...o,at:Date.now()}))].slice(-200);save(c);toast('Changed on two devices. Look at the first page.')}
   return true;
 }
 const T=()=>SB.c.from('docs');
@@ -99,7 +100,7 @@ async function pull(){
     if(data.length<500)break;
   }
   if(last!==from)LS.set('sb.cur',last);
-  if(!online){online=true;for(const b of boxes.values())delete b.nb}
+  if(!online){online=true;for(const b of boxes.values())delete b.nb;if(locked()||page==='home')ch=true}
   if(ch){pickYear();render()}
 }
 async function push(){
@@ -156,7 +157,7 @@ function clashAsk(){
 }
 
 // ---- your account
-const accH=()=>`<div class="mid2"><h2>Your account</h2><p class="note" style="margin:0 0 12px"><bdi>${esc(SB.email)}</bdi></p><div class="acts pt0"><button class="sec" data-a="apass">Change password</button><button class="sec" data-a="aout">Sign out</button><button class="sec" data-a="aall">Sign out on all devices</button></div><p class="note">Signing out also removes your numbers from this device. They stay in your account.</p></div>`;
+const accH=()=>`<div class="mid2"><h2>Your account</h2><p class="note" style="margin:0 0 12px"><bdi>${esc(SB.email)}</bdi></p><div class="acts pt0"><button class="sec" data-a="apin">${pinD()?'Change PIN':'Choose a PIN'}</button><button class="sec" data-a="apass">Change password</button><button class="sec" data-a="aout">Sign out</button><button class="sec" data-a="aall">Sign out on all devices</button></div><p class="note">Signing out also removes your numbers from this device. They stay in your account.</p></div>`;
 async function signOut(scope){
   if(dirty.size||pending().length)await sync();
   const go1=async()=>{const{error}=await SB.c.auth.signOut({scope});if(error&&scope==='global')return toast('No connection. Try again when the internet is back.');
@@ -171,6 +172,79 @@ async function newPass(){
     const a=await SB.c.auth.signInWithPassword({email:SB.email,password:$('pw0').value});if(a.error){$('pwe').textContent=a.error.code==='invalid_credentials'?'The password now is not right.':'No connection. Try again.';return}
     const b=await SB.c.auth.updateUser({password:$('pw1').value});if(b.error){$('pwe').textContent=b.error.code==='same_password'?'This is already your password.':b.error.code==='weak_password'?'This password is too easy.':'It did not work. Try again.';return}
     d.close();toast('Password changed')}
+}
+
+// ---- PIN: a lock on the screen, for somebody who holds this phone or computer. The account itself is protected by the password.
+// Only a slow hash is kept, never the PIN. After 5 wrong tries only the password opens it.
+const TRIES=5,AWAY=3e5,isPriv=p=>p==='final'||p==='share'||isP(p);
+let openP=false,lkPass=false,pinThen=null,wrong=0;
+const pinD=()=>{const d=boxes.get('pin');return d?.h&&!d.del?d:null};
+const pinKnown=()=>!!pinD()||online||!!LS.get('sb.cur',null); // a new device must ask online first if there is a PIN
+const locked=()=>isPriv(page)&&!openP;
+const tries=()=>Math.max(wrong,LS.get('sb.pinf',0));
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function pinHash(p,salt){
+  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(p),'PBKDF2',false,['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:6e5},k,256));
+}
+const pinBad=(p,q)=>!/^\d{6}$/.test(p)?'A PIN is 6 numbers.':/^(\d)\1{5}$/.test(p)||'012345678901234'.includes(p)||'987654321098765'.includes(p)?'This PIN is too easy. Choose another one.':p!==q?'The two PINs are not the same.':'';
+const triesOff=()=>{wrong=0;LS.del('sb.pinf')};
+async function pinSet(p){const s=hex(crypto.getRandomValues(new Uint8Array(16)));save({id:'pin',k:'pin',t:boxes.get('pin')?.t||0,s,h:await pinHash(p,s)});triesOff()}
+async function pinCheck(p){
+  if(tries()>=TRIES)return false;wrong=tries()+1;LS.set('sb.pinf',wrong); // counted before the answer, so closing the page does not help
+  const d=pinD();if(!d||await pinHash(p,d.s)!==d.h)return false;triesOff();return true;
+}
+async function passCheck(pw){
+  const{error:e}=await SB.c.auth.signInWithPassword({email:SB.email,password:pw});
+  if(!e){triesOff();return''}
+  return e.code==='invalid_credentials'?'The password is not right.':e.status===429?'Too many tries. Wait a few minutes and try again.':'The password needs the internet. Check it and try again.';
+}
+const pinIn=(id,l)=>`<label>${l}<input class="pin" id="${id}" data-keep inputmode="numeric" maxlength="6" autocomplete="off" enterkeyhint="done"></label>`;
+// where: 'app' when the app opens, 'page' for the result and the profile, 'dlg' for a button
+function lockForm(w){
+  const m=!pinD()?'new':lkPass||tries()>=TRIES?'pass':'pin',go1=t=>`<p class="err" role="alert"></p><button class="pri">${t}</button>`;
+  return`<form class="lkf" data-w="${w}" data-m="${m}">${m==='new'?`<h2>Choose a PIN</h2><p class="note">6 numbers. It opens the result, the Shop profile and the app on this account's phones and computers. If you forget it, your password opens them.</p>${pinIn('lk_n1'+w,'New PIN')}${pinIn('lk_n2'+w,'The same PIN again')}${go1('Save the PIN')}`
+    :m==='pin'?`<h2>Enter your PIN</h2>${pinIn('lk_p'+w,'PIN')}${go1('Open')}<button type="button" class="lnk" data-lk="pass">I forgot it, use my password</button>`
+    :`<h2>Enter your password</h2><p class="note">${tries()>=TRIES?'The PIN was wrong '+TRIES+' times. ':''}Use the password of <bdi>${esc(SB.email)}</bdi>.</p><label>Password<input id="lk_w${w}" data-keep type="password" autocomplete="current-password" required></label>${go1('Open')}${tries()>=TRIES?'':'<button type="button" class="lnk" data-lk="pin">Use the PIN</button>'}`}${w==='app'?'<button type="button" class="lnk" data-lk="out">Sign out</button>':w==='dlg'?'<button type="button" class="lnk" data-lk="no">Cancel</button>':''}</form>`;
+}
+const lockPage=()=>`<div class="scroll"><section class="hero slim"><h1><bdi>${esc(sName(page))}</bdi></h1></section><div class="abox">${pinKnown()?lockForm('page'):'<h2>One moment</h2><p class="note">This device is asking online for your PIN. It needs the internet the first time.</p>'}</div></div>`;
+const pinH=()=>pinKnown()&&!pinD()?`<button class="go big" data-a="pset">${ico('M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3M12 15v2')}<span>Choose a PIN<small>It locks the result and the Shop profile</small></span><i aria-hidden="true">›</i></button>`:'';
+function lockApp(){
+  if(!pinD())return;openP=false;lkPass=false;if($('dlg').open)$('dlg').close();$('toast').hidden=true;$('app').hidden=true;
+  $('lock').innerHTML=`${LOGO('lg')}<div class="abox">${lockForm('app')}</div>`;$('lock').hidden=false;$('lock').querySelector('input').focus();if(isPriv(page))render();
+}
+function pinAsk(fn){pinThen=fn;lkPass=false;const d=$('dlg');d.innerHTML=lockForm('dlg');d.showModal()}
+const withPin=fn=>openP||!pinD()?fn():pinAsk(fn);
+function lockOk(w,byPass){
+  lkPass=false;
+  if(w==='app'){$('lock').hidden=true;$('lock').innerHTML='';$('app').hidden=false}
+  if(w==='dlg'){$('dlg').close();const fn=pinThen;pinThen=null;fn?.()}else if(isPriv(page)){openP=true;render.p='';render()}
+  if(byPass)toast('Open. To choose a new PIN, go to Shop profile, Your account.');
+}
+document.addEventListener('submit',async e=>{
+  const F1=e.target.closest('.lkf');if(!F1)return;e.preventDefault();e.stopPropagation();if(F1.dataset.busy)return;F1.dataset.busy=1;
+  const{w,m}=F1.dataset,I=[...F1.querySelectorAll('input')],say=t=>{const el=document.querySelector(`.lkf[data-w="${w}"] .err`);if(el)el.textContent=t},v=clean(I[0].value);
+  try{
+    if(m==='new'){const b=pinBad(v,clean(I[1].value));if(b)return say(b);await pinSet(v);toast('PIN saved');return lockOk(w)}
+    if(m==='pass'){const b=await passCheck(I[0].value);return b?say(b):lockOk(w,true)}
+    if(!/^\d{6}$/.test(v))return say('A PIN is 6 numbers.');
+    if(await pinCheck(v))return lockOk(w);
+    const f1=document.querySelector(`.lkf[data-w="${w}"]`);if(!f1)return;
+    if(tries()>=TRIES)f1.outerHTML=lockForm(w);else{f1.querySelector('input').value='';const n=TRIES-tries();say(`This PIN is not right. ${n} ${n===1?'try':'tries'} left.`)}
+    document.querySelector(`.lkf[data-w="${w}"] input`).focus();
+  }finally{delete F1.dataset.busy}
+},true);
+document.addEventListener('input',e=>{const t=e.target;if(t.matches('.lkf[data-m=pin] .pin')&&/^\d{6}$/.test(clean(t.value)))t.form.requestSubmit()});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-lk]');if(!b)return;const k=b.dataset.lk,F1=b.closest('.lkf'),w=F1.dataset.w;
+  if(k==='out')return signOut('local');if(k==='no'){pinThen=null;return $('dlg').close()}
+  lkPass=k==='pass';F1.outerHTML=lockForm(w);document.querySelector(`.lkf[data-w="${w}"] input`).focus();
+});
+function newPin(){
+  if(!pinD())return pinAsk(()=>render());
+  const d=$('dlg');d.innerHTML=`<form id="pnf"><h2>Change PIN</h2><label>Password of your account<input id="pn0" type="password" autocomplete="current-password" required></label>${pinIn('pn1','New PIN, 6 numbers')}${pinIn('pn2','The same PIN again')}<p class="err" id="pne" role="alert"></p><div class="acts"><button type="button" id="dno">Cancel</button><button class="pri">Save</button></div></form>`;
+  $('dno').onclick=()=>d.close();d.showModal();
+  $('pnf').onsubmit=async e=>{e.preventDefault();const p=clean($('pn1').value),b=pinBad(p,clean($('pn2').value))||await passCheck($('pn0').value);if(b){$('pne').textContent=b;return}await pinSet(p);d.close();toast('PIN changed')};
 }
 
 // ---- the list
@@ -250,6 +324,7 @@ function add(k,quiet){ // returns false when what is typed cannot be used
   if(k==='w'){
     const w=readW();if(!useR&&edit?.k!=='w'){w.r=w.p=0;w.x=null}if(!(w.k>0))return err('Type the kg on the scale as a number.');
     if(!(w.r>=0&&w.p>=0)||(w.x!=null&&!(w.x>=0)))return err('Use numbers only, like 12 or 0.5.');
+    if(w.x==null&&(w.r>0&&w.rw==null||w.p>0&&w.pw==null)){$('pw').querySelector('details').open=true;return err('First write the weight of one empty '+(w.r>0&&w.rw==null?'roll':'patti')+' below.')}
     if(w.x==null&&w.k-w.r*w.rw-w.p*w.pw<0)return err('The rolls and patti weigh more than the total kg.');
     if(edit?.k===k)cur.w[edit.i]=w;else cur.w.push(w);
   }else if(edit?.k===k){const v=num($(F[k][0]).value);if(!(v>0))return err('Use a number, like 12 or 8.5.');arr(k)[edit.i]=v}
@@ -290,7 +365,7 @@ for(const[i,k]of[['p','p'],['sm','sm'],['sk','sk']])$(i).oninput=()=>{
   if(s===''){cur[k]=null;E.textContent=''}else if(v===v&&(v>0||k==='p')){cur[k]=v;E.textContent=''}else{E.textContent='Use a number, like 12 or 8.5.';return}
   changed();
 };
-for(const[i,k]of[['rw','rw'],['pwt','pw']])$(i).oninput=()=>{const v=num($(i).value);if(v>=0){wt[k]=v;LS.set('sb.weights',wt);hintNet()}};
+for(const[i,k]of[['rw','rw'],['pwt','pw']])$(i).oninput=()=>{const v=num($(i).value);if(v>=0){save({id:'weights',k:'weights',t:0,...boxes.get('weights'),[k]:v});hintNet()}};
 function hintNet(){const w=readW();$('wx').placeholder=w.k>0&&w.r>=0&&w.p>=0?f(Math.max(0,w.k-w.r*w.rw-w.p*w.pw),3):''}
 for(const k in F)F[k].forEach(i=>$(i).oninput=()=>{$('e'+k).textContent='';if(k==='w')hintNet();ui()});
 const nxt={n:()=>$('p').focus(),p:()=>$(cur.tab==='w'?(cur.sm?'wk':'sm'):F[cur.tab][0]).focus(),sm:()=>$('sk').focus(),sk:()=>$('wk').focus(),wk:()=>$('wk').value.trim()||!cur.w.length?(document.querySelector('.ro').hidden?add('w'):$('wr').focus()):nextBox(),wr:()=>add('w'),wp:()=>add('w'),wx:()=>add('w'),im:()=>$('im').value.trim()||!cur.m.length?add('m'):nextBox(),ia:()=>add('a'),id:()=>add('d')};
@@ -430,7 +505,7 @@ const PG={home:homeH,people:peopleH,profile:profileH,history:histH,share:shareH,
 function render(){
   shell();if(page==='shop'){draw();return}
   const pg=$('pg'),a=document.activeElement,keep=pg.contains(a)&&a.id?{i:a.id,s:a.selectionStart,e:a.selectionEnd}:null,sc=pg.querySelector('.scroll')?.scrollTop||0,vals=Object.fromEntries([...pg.querySelectorAll('[data-keep]')].map(e=>[e.id,e.value]));
-  pg.innerHTML=(page.startsWith('h-')?shareH:isPt(page)?partH:PG[page]||listH)();
+  pg.innerHTML=(locked()?lockPage:page.startsWith('h-')?shareH:isPt(page)?partH:PG[page]||listH)();
   if(render.p===page){for(const i in vals)if($(i))$(i).value=vals[i];pg.querySelector('.scroll').scrollTop=sc;if(keep&&$(keep.i)){$(keep.i).focus();try{$(keep.i).setSelectionRange(keep.s,keep.e)}catch{}}}
   render.p=page;status();
 }
@@ -445,7 +520,8 @@ function route(){
   if(!box&&cur){if(!flush()){history.pushState(null,'','#box');return}close()}
   if(box&&!cur)history.replaceState(null,'','#shop');
   const id=box&&cur?'box':p;if(trail.at(-2)===id)trail.pop();else if(trail.at(-1)!==id)trail.push(id);
-  if(p!==page){ed2=null;pend=[];gq='';calcO=false}
+  if(!isPriv(p))openP=false;
+  if(p!==page){lkPass=false;ed2=null;pend=[];gq='';calcO=false}
   page=p;render();const q=after;after=null;q?.();
 }
 const go=p=>{if(here()===p)route();else location.hash=p==='home'?'':p};
@@ -462,7 +538,7 @@ function homeH(){
   const s=setD(),ys=years();
   return`<div class="scroll"><section class="hero ph"><svg class="fold" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path fill="#fff" opacity=".07" d="M120 0C170 60 110 130 190 200H260C190 130 240 60 200 0z"/><path fill="#000" opacity=".14" d="M200 0C240 60 190 130 260 200H300C240 130 290 60 250 0z"/><path fill="#fff" opacity=".12" d="M250 0C290 60 240 130 300 200H350C300 130 340 70 310 0z"/><path fill="#000" opacity=".16" d="M310 0C340 70 300 130 350 200H380C340 130 380 60 350 0z"/><path fill="#fff" opacity=".09" d="M350 0C380 60 340 130 380 200H400V0z"/></svg>${LOGO('lg')}<div><h1>Sange bezan</h1><p id="st3" role="status"></p></div><button class="lkb" data-look>${ico("M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.600-2.200-.5-1.500.4-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10M7.500 12.500v.01M9.500 8v.01M14.500 8v.01")}Look</button></section><div class="mid">
   <button class="go big prof" data-go="profile">${s.logo?`<img src="${esc(s.logo)}" alt="">`:sIcon('profile')}<span><bdi>${esc(s.name)||'Shop profile'}</bdi><small>Partners, past years, fixed assets and decor</small></span><i aria-hidden="true">›</i></button>
-  ${asleep?sleepH:""}${clashH()}<h2 class="pt">${ys.length?'Choose a year':'Start with a year'}</h2><div class="ys">${ys.map(y=>`<button class="yb" data-year="${y}">${ico(CAL)}${y}</button>`).join('')}<button class="yb new" data-a="year">${ico('M12 5v14M5 12h14')}New year</button></div></div></div>`;
+  ${asleep?sleepH:""}${clashH()}${pinH()}<h2 class="pt">${ys.length?'Choose a year':'Start with a year'}</h2><div class="ys">${ys.map(y=>`<button class="yb" data-year="${y}">${ico(CAL)}${y}</button>`).join('')}<button class="yb new" data-a="year">${ico('M12 5v14M5 12h14')}New year</button></div></div></div>`;
 }
 // ---- 3. steps
 const tile=k=>{const r=stepD().rows.find(z=>z.i===k);return`<button class="go" data-go="${esc(k)}">${sIcon(k)}<span><bdi>${esc(sName(k))}</bdi>${!r?.n&&STEP[k]?`<small>${STEP[k][1]}</small>`:''}</span><i aria-hidden="true">›</i></button>`};
@@ -536,8 +612,8 @@ const look={m:'auto',c:'blue',...LS.get('sb.look',{})};
 let gn=12;
 const slots=n=>gn=Math.max(12,Math.ceil((n+1)/4)*4);
 const rollIn=()=>[...$('pg').querySelectorAll('.rolls input')];
-function rolls(){const o=[];for(const i of rollIn()){if(!i.value.trim())continue;const t=terms(i.value);if(!t||t.d.length){$('gerr').textContent='Use a number for the metres, like 22.86.';i.focus();return null}o.push(...t.m)}return o}
-function spread(i){ // 7x22.86 fills seven places
+function rolls(){const o=[];for(const i of rollIn()){if(!i.value.trim())continue;const t=terms(i.value);if(!t||t.d.length){$('gerr').textContent='Use a number for the metres, like 25.5.';i.focus();return null}o.push(...t.m)}return o}
+function spread(i){ // 7x25.5 fills seven places
   const t=terms(i.value);if(!t||t.d.length||t.m.length<2)return false;const a=rollIn(),n=a.indexOf(i),v=a.map(x=>x.value);v.splice(n,1,...t.m);const k=v.filter((x,j)=>j<n+t.m.length||String(x).trim());pend=k;slots(k.length);const nm=$('g_n').value,p=$('g_p').value;render.p='';render();$('g_n').value=nm;$('g_p').value=p;$('g_r'+Math.min(gn-1,n+t.m.length)).focus();gsumUp();return true}
 function gsumUp(){const o=rollIn().map(i=>terms(i.value)?.m||[]).flat();if($('gtot'))$('gtot').textContent=o.length?o.length+(o.length===1?' roll, ':' rolls, ')+f(sum(o))+' m':''}
 // ---- result first, the calculation behind it
@@ -672,7 +748,7 @@ $('app').addEventListener('click',e=>{
   if(fi){FI=fi.dataset.file;LS.set('sb.file',FI);Y=LS.get('sb.year',Y);pickYear();return go('home')}
   if(yr){Y=+yr.dataset.year;LS.set('sb.year',Y);return go('steps')}
   if(cgb){cg=cgb.dataset.cg;render();return}
-  if(x)return exportAsk(x.dataset.exp);
+  if(x)return x.dataset.exp==='all'?withPin(()=>exportAsk('all')):exportAsk(x.dataset.exp);
   if(gt){god=gt.dataset.g;ed2=null;pend=[];gq='';render.p='';render();return}
   if(r){ed2=ed2===r.dataset.r?null:r.dataset.r;pend=page==='godams'&&ed2?[...gcur().rows.find(z=>z.i===ed2).m]:[];slots(pend.length);render.p='';const s=$('pg').querySelector('.scroll').scrollTop;render();if(page==='godams')gsumUp();const z=$('pg').querySelector('form.form');if(ed2&&z)z.scrollIntoView({block:'nearest'});else $('pg').querySelector('.scroll').scrollTop=s;return}
   if(!a)return;
@@ -705,10 +781,12 @@ $('app').addEventListener('click',e=>{
   if(a==='srem'){const d=shareD(+g('.sh').dataset.y),i=g('.sh').dataset.s;undoable(d,'Payment removed',()=>{d.rows=d.rows.filter(r=>r.i!==i);render.p=''})}
   if(a==='logo'){$('file').accept='image/*';$('file').onchange=()=>logo($('file').files[0]);$('file').value='';$('file').click()}
   if(a==='bk'){A.disabled=true;backup().catch(()=>toast('The backup could not be saved. Try again.')).finally(()=>A.disabled=false)}
-  if(a==='clash')clashAsk();
+  if(a==='clash')withPin(clashAsk);
   if(a==='aout')signOut('local');
   if(a==='aall')signOut('global');
   if(a==='apass')newPass();
+  if(a==='apin')newPin();
+  if(a==='pset')pinAsk(()=>render());
   if(a==='rs'){$('file').accept='';$('file').onchange=async()=>{let o,F;try{o=JSON.parse(await $('file').files[0].text());F=o._files||{};delete o._files;if(!Object.keys(o).length||!Object.entries(o).every(([k,d])=>d&&d.id===k&&d.t>=0))throw 0}catch{return toast('This is not a Sange bezan backup file.')}
     openBackup(o,F)};$('file').value='';$('file').click()}
   if(a==='nologo'){const s=setD();undoable(s,'Logo removed',()=>{s.logo=''})}
@@ -742,7 +820,7 @@ $('app').addEventListener('submit',e=>{
     ed2=null;save(d);render.p='';render();$(D.m?'r_v':'r_'+D.f[0][0]).focus();
   }
   if(e.target.id==='gf'){
-    const m=rolls();if(!m)return;const n=$('g_n').value.trim(),p=num($('g_p').value),d=gcur();if(!n||!(p>=0)){$('gerr').textContent=n?'Type the price as a number, like 7.35.':'Type the fabric name.';$(n?'g_p':'g_n').focus();return}
+    const m=rolls();if(!m)return;const n=$('g_n').value.trim(),p=num($('g_p').value),d=gcur();if(!n||!(p>=0)){$('gerr').textContent=n?'Type the price as a number, like 7.5.':'Type the fabric name.';$(n?'g_p':'g_n').focus();return}
     const r={i:ed2||rid(),n,p,m},at=d.rows.findIndex(z=>z.i===ed2);if(at>=0)d.rows[at]=r;else d.rows.push(r);
     ed2=null;pend=[];slots(0);save(d);render.p='';render();$('g_n').focus();
   }
@@ -893,6 +971,7 @@ async function syncFiles(){
   for(const i of pending()){
     const b=await idb('readonly',s=>s.get(i)).catch(()=>null);if(!b){LS.del('sb.fp.'+i);continue}
     const ty=FT.includes(b.type)?b.type:'application/octet-stream',{error}=await bucket().upload(fpath(i),b,{contentType:ty,upsert:false});
+    if(/row-level security/i.test(error?.message||'')){LS.del('sb.fp.'+i);toast('Your online space for photos and files is full. This file stays on this device.');continue}
     if(error&&!/exists|duplicate/i.test(error.message+' '+(error.error||''))){if(['413','415','400'].includes(String(error.statusCode||error.status))){LS.del('sb.fp.'+i);toast('One file could not go online. It stays on this device.');continue}throw error}
     LS.del('sb.fp.'+i);if(LS.keys('sb.fp.').length===0&&!cur)render();
   }
@@ -919,16 +998,16 @@ async function openFile(z,btn){
   btn.disabled=false;
 }
 async function backup(){
-  const o=Object.fromEntries(boxes),F={};let miss=0;delete o.clash;
+  const o=Object.fromEntries(boxes),F={};let miss=0;for(const k of KEEP)delete o[k];
   for(const b of Object.values(o)){const go1=async x=>{if(Array.isArray(x)){for(const y of x)await go1(y)}else if(x&&typeof x==='object'){for(const z of Array.isArray(x.files)?x.files:[])try{const l=await getFile(z);F[z.i]={ty:l.type,d:await b64(l)}}catch{miss++}for(const k in x)if(k!=='files'&&typeof x[k]==='object')await go1(x[k])}};await go1(b)}
   if(Object.keys(F).length)o._files=F;await give('Sange bezan backup '+new Date().toLocaleDateString('en-CA')+'.json',new Blob([JSON.stringify(o)],{type:'application/json'}));
   if(miss)toast(miss+(miss===1?' file is':' files are')+' not in the backup. Try again with internet.');
 }
 function openBackup(o,F){
-  const n=Object.keys(o).length,has=[...boxes.values()].some(b=>!b.del);
+  for(const k of KEEP)delete o[k];const n=Object.keys(o).length,has=[...boxes.values()].some(b=>!b.del&&!KEEP.includes(b.id));
   ask('Open this backup?','',(has?'It replaces the numbers in your account, on all your devices, with the ':'It puts the ')+n+' saved items of the file'+(has?'.':' in your account.'),()=>{
-    const old=copy([...boxes.values()].filter(b=>b.id!=='clash'));
-    const put=L=>{const ids=new Set(L.map(d=>d.id));for(const b of[...boxes.values()])if(!ids.has(b.id)&&!b.del&&b.id!=='clash'){b.del=true;save(b)}for(const d of L){const x=copy(d);delete x.nb;x.t=boxes.get(x.id)?.t||0;save(x)}pickYear();go('home');render()};
+    const old=copy([...boxes.values()].filter(b=>!KEEP.includes(b.id)));
+    const put=L=>{const ids=new Set(L.map(d=>d.id));for(const b of[...boxes.values()])if(!ids.has(b.id)&&!b.del&&!KEEP.includes(b.id)){b.del=true;save(b)}for(const d of L){const x=copy(d);delete x.nb;x.t=boxes.get(x.id)?.t||0;save(x)}pickYear();go('home');render()};
     put(Object.values(o));
     (async()=>{for(const k in F){const t=atob(F[k].d),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);await idb('readwrite',s=>s.put(new Blob([u],{type:F[k].ty}),k));LS.set('sb.fp.'+k,1)}sync()})().catch(()=>toast('The numbers are back, but the photos could not be saved in this browser.'));
     toast('Backup opened',()=>put(old));
@@ -936,7 +1015,8 @@ function openBackup(o,F){
 }
 
 addEventListener('online',()=>{wait=4000;sync()});
-document.addEventListener('visibilitychange',()=>{ui();if(document.hidden){if(dirty.size)sync()}else sync()});
+let awayAt=0;
+document.addEventListener('visibilitychange',()=>{ui();if(document.hidden)awayAt=Date.now();else if(awayAt&&Date.now()-awayAt>AWAY)lockApp();if(document.hidden){if(dirty.size)sync()}else sync()});
 navigator.storage?.persist?.().catch(()=>{});
 
 // show the app first; whatever was half typed is put back after that
@@ -945,6 +1025,6 @@ function restore(h){
   if((s.f||'main')!==FI)return;if(s.y)Y=s.y;const b=boxes.get(s.b.id)??s.b;if((s.b.y??Y)!==Y||b.del)return;
   open(b,null);if(s.edit?.dm)dm=s.edit.dm;edit=s.edit&&arr(s.edit.k)?.[s.edit.i]!=null?s.edit:null;for(const i in s.v)if($(i))$(i).value=s.v[i];hintNet();parts();
 }
-if(!files().some(x=>x.id===FI))FI='main';pickYear();route();status();sync();setTimeout(()=>{slow=true;status()},12000);
+if(!files().some(x=>x.id===FI))FI='main';pickYear();if(!SB.fresh)lockApp();route();status();sync();setTimeout(()=>{slow=true;status()},12000);
 restore();
 }

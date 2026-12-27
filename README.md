@@ -6,10 +6,11 @@ This repository is public, so it holds only the app. **Never put a backup file, 
 
 ## Put it online
 
-1. **Supabase:** run `supabase/migrations/20261227090000_sange_bezan.sql` once in the SQL editor of a new project.
+1. **Supabase:** run the files in `supabase/migrations` once, in the order of their names, in the SQL editor of a new project.
 2. **Supabase, Authentication:**
-   - Turn off "Allow new users to sign up". Accounts are made by hand under Users, Add user.
+   - Anybody with the address can make an account ("Create account"). For that, turn off "Confirm email" under Sign In / Providers, Email. The built-in email of Supabase reaches only the members of the Supabase organization, so other people would never get the link.
    - Set the minimum password length to 12.
+   - With an own mail sender (Emails, SMTP Settings), "Confirm email" can be on again, and a forgotten password also works for everybody.
    - Under URL Configuration, set the Site URL to the address of the page, and add the same address with `?reset=1` to the redirect URLs.
 3. **`docs/config.js`:** write the project URL and the publishable key. Both are public by design.
 4. **GitHub, Settings, Pages:** deploy from the branch `main`, folder `/docs`.
@@ -23,6 +24,8 @@ After changing any file in `docs`, also change the version in the first lines of
 - Without a login nothing can be read. With a login only the own rows can be read, added or changed.
 - Two devices changing different lines: both stay. The same field: the newer one stays, and the first page shows both to choose from.
 - `tests/security.sql` checks the rules. Everything it does is rolled back.
+- The PIN locks the result, the Shop profile and the opened app on a device. It is a screen lock: only a slow hash is kept, five wrong tries ask for the password, and a new device always needs the password.
+- One account can hold about 30 MB of pages and 150 MB of files, so one person cannot fill the free space.
 - On the free plan Supabase pauses a project after about a week without use. The app then says so and keeps new changes on the device.
 
 ## Backup file
