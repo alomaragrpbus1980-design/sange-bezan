@@ -31,7 +31,7 @@
 <button id="sbar" data-a="sbar" aria-live="polite"></button>
 <nav class="side" id="side" aria-label="Steps"></nav>
 <main class="list">
-  <div class="back"><button data-a="up" id="up"></button><span class="state" id="st2"></span><button class="lkb" data-look aria-label="Colour, light and dark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.600-2.200-.5-1.500.4-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10M7.500 12.500v.01M9.500 8v.01M14.500 8v.01"/></svg></button></div>
+  <div class="back"><button data-a="up" id="up"></button><button class="state" id="st2" data-a="sbar"></button><button class="lkb" data-look aria-label="Colour, light and dark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.600-2.200-.5-1.500.4-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10M7.500 12.500v.01M9.500 8v.01M14.500 8v.01"/></svg></button></div>
   <div id="pg"></div>
   <div id="shop">
   <div id="stabs"></div>
@@ -46,7 +46,7 @@
 </main>
 <section class="ed" aria-label="Box">
   <p class="idle">Tap a box to open it, or press New box.</p>
-  <div class="bar"><button id="done">Done</button><button class="pri" id="next">Next box</button></div>
+  <div class="bar"><button id="done">Done</button><span class="state" id="st5"></span><button class="pri" id="next">Next box</button></div>
   <div class="in" id="in">
     <div class="np"><label>Fabric name<input id="n" dir="auto" list="names" autocomplete="off" enterkeyhint="next"></label><label>Price<input id="p" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label></div>
     <datalist id="names"></datalist>
@@ -54,7 +54,7 @@
     <div class="hint" id="same" hidden></div>
     <div class="calc" id="calc"></div>
     <div class="tabs" id="tabs"><button data-t="m">Metres</button><button data-t="w">Kg</button><button data-t="a">Whole amount</button></div>
-    <div id="pm"><div class="add"><label>Metres<input id="im" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="m" hidden>Remove</button><button class="pri" data-add="m">Add</button></div></div><p class="err" id="em"></p><div class="chips" id="cm"></div></div>
+    <div id="pm"><div class="add"><label>Metres<input id="im" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="m" hidden>Remove</button><button type="button" class="sec minus" data-minus="im" aria-label="Minus, for sold metres">− Sold</button><button class="pri" data-add="m">Add</button></div></div><p class="err" id="em"></p><p class="note">Sold some of it? Write it with a minus, like −11. It only lowers the metres and is not a discount.</p><div class="chips" id="cm"></div></div>
     <div id="pw">
       <div class="sang"><label>Sang metres<input id="sm" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label><span>=</span><label>Sang kg<input id="sk" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label></div>
       <div class="k3"><label>Kg on scale<input id="wk" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label><label class="ro">Rolls<input id="wr" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><label class="ro">Patti<input id="wp" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label></div>

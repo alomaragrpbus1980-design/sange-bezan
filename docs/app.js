@@ -12,12 +12,15 @@ function num(s){
   if(/^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s))s=s.replace(/,/g,'');else if(/^\d*,\d+$/.test(s))s=s.replace(',','.');
   return /^(\d+\.?\d*|\.\d+)$/.test(s)?+s:NaN;
 }
-// "4x25" is four rolls of 25; "56+11.5-2" gives metres [56,11.5] and discount [2]
+// "4x25" is four rolls of 25; "56+11.5-2" gives m [56,11.5] and d [2]. In the metres, d was sold and is kept as -2
 function terms(s){
   s=clean(s);const out={m:[],d:[]},re=/([+-]?)([^+-]+)/g;let x,len=0;
   while(x=re.exec(s)){len+=x[0].length;const M=/^(\d{1,3})[x×*](.+)$/i.exec(x[2]),v=num(M?M[2]:x[2]);if(!(v>0))return null;for(let n=M?+M[1]:1;n>0;n--)(x[1]==='-'?out.d:out.m).push(v)}
   return len&&(len===s.length||(len===s.length-1&&/[+-]$/.test(s)))?out:null;
 }
+
+const metres=s=>{const t=terms(s);return t&&[...t.m,...t.d.map(x=>-x)]},plus=m=>(m||[]).filter(x=>x>=0),sold=m=>(m||[]).filter(x=>x<0).map(x=>-x);
+const below=(have,off)=>`Only ${f(Math.max(0,r2(have)))} m are here, so you cannot take off ${f(r2(off))}.`;
 
 // ---- calculation
 const net=w=>w.x??Math.max(0,w.k-w.r*w.rw-w.p*w.pw);
@@ -55,7 +58,7 @@ const logId=b=>(b.f?b.f+'~':'')+(b.sy||b.y||'all')+'-log-'+(isBox(b)?'shop':b.k=
 const rowName=r=>r.n||r.a||(r.d?mon(r.d):'')||'No name';
 const rowsOf=d=>d.k==='final'?[...(d.have||[]),...(d.owe||[])]:d.k==='decor'?[...(d.rows||[]),...(d.offs||[]).map(r=>({...r,a:r.a||'Taken off'}))]:d.k==='share'?(d.rows||[]).map(r=>({...r,a:r.n,n:undefined})):d.rows||[];
 const unit=(d,v)=>v==null?'':d.k==='people'?f(v)+'%':'AED '+f(v);
-const rollsT=m=>{const t=runs(m)+' m';return m.length>1?(t.length<50?t:f(sum(m))+' m')+' ('+m.length+' rolls)':t},kgT=w=>f(w.k)+' kg'+(w.r?', '+f(w.r)+' rolls':'')+(w.p?', '+f(w.p)+' patti':'')+(w.x!=null?', fabric '+f(w.x)+' kg':'');
+const rollsT=m=>{const g=sold(m),t=runs(plus(m))+' m'+(g.length?g.map(x=>' − '+f(x)).join('')+' m sold':'');const n=plus(m).length;return n>1?(t.length<50?t:f(sum(m))+' m')+' ('+n+' rolls)':t},kgT=w=>f(w.k)+' kg'+(w.r?', '+f(w.r)+' rolls':'')+(w.p?', '+f(w.p)+' patti':'')+(w.x!=null?', fabric '+f(w.x)+' kg':'');
 const listD=d=>d.k==='list'?LISTS[d.l]:LISTS[d.k]||{f:[['a','Name'],['b','Note'],['d','Date']]};
 // the exact thing, in the words you know it by
 const rowTitle=(r,d)=>isBox(d)?(r.n||'Box without a name')+(r.p!=null?', price '+f(r.p,3):''):r.m?(r.n||'No name')+(r.p?', price '+f(r.p,3):''):listD(d).m?mon(r.d)+(r.a?', '+r.a:''):rowName(r)+(d.k==='final'?(d.owe||[]).some(z=>z.i===r.i)?' (what we owe)':' (what we have)':d.k==='share'?', share of '+d.sy:d.k==='decor'&&r.y?', '+r.y:'');
@@ -68,7 +71,7 @@ function partDiff(a,b,name,t){
     if(i<n&&j<m&&S(a[i],b[j])){i++;j++;continue}const A=[],B=[];
     while((i<n||j<m)&&!(i<n&&j<m&&S(a[i],b[j])))if(j>=m||i<n&&L[i+1][j]>=L[i][j+1])A.push(i++);else B.push(j++);
     const k=Math.min(A.length,B.length);for(let q=0;q<k;q++)out.push([name+' '+(B[q]+1),t(a[A[q]]),t(b[B[q]])]);
-    for(const q of A.slice(k))out.push([name+' '+(q+1)+' removed',t(a[q])]);for(const q of B.slice(k))out.push([name+' '+(q+1)+' added',t(b[q])]);
+    for(const q of A.slice(k))out.push([name==='Sold'?'Sold, taken away again':name+' '+(q+1)+' removed',t(a[q])]);for(const q of B.slice(k))out.push([name==='Sold'?'Sold':name+' '+(q+1)+' added',t(b[q])]);
   }
   return out;
 }
@@ -76,11 +79,11 @@ function partDiff(a,b,name,t){
 function rowDiff(o,n,d){
   const out=[],add=(l,a,b)=>{if((a||'')!==(b||''))out.push([l,a||'empty',b||'empty'])},M=x=>f(x)+' m',P=x=>x==null?'':f(x,3);
   if(isBox(d)||n.m||o.m){
-    add('Name',o.n,n.n);add('Price',P(o.p),P(n.p));out.push(...partDiff(o.m,n.m,'Roll',M));
+    add('Name',o.n,n.n);add('Price',P(o.p),P(n.p));out.push(...partDiff(plus(o.m),plus(n.m),'Roll',M),...partDiff(sold(o.m),sold(n.m),'Sold',M));
     if(isBox(d)){out.push(...partDiff(o.w,n.w,'Weighing',kgT),...partDiff(o.a,n.a,'Amount',x=>'AED '+f(x)),...partDiff(o.d,n.d,'Discount',M),...partDiff(o.dk,n.dk,'Discount',x=>f(x)+' kg'),...partDiff(o.da,n.da,'Discount',x=>'AED '+f(x)));
       add('Sang metres',P(o.sm),P(n.sm));add('Sang kg',P(o.sk),P(n.sk));
       add('Total','AED '+f(calc(o).total),'AED '+f(calc(n).total));if(!!o.cm!==!!n.cm)out.push([n.cm?'Ticked: metres checked':'Tick taken off: metres checked']);if(!!o.ca!==!!n.ca)out.push([n.ca?'Ticked: amount right':'Tick taken off: amount right'])}
-    else{if(o.m?.length!==n.m?.length)add('All metres',M(gm(o)),M(gm(n)));add('Total','AED '+f(gv(o)),'AED '+f(gv(n)))}
+    else{if(o.m?.length!==n.m?.length||sold(n.m).length)add('All metres',M(gm(o)),M(gm(n)));add('Total','AED '+f(gv(o)),'AED '+f(gv(n)))}
   }else{
     const D=listD(d),lb=k=>D.f.find(z=>z[0]===k)?.[1];
     add(d.k==='final'?'Name of the line':lb('a')||'Name',o.a,n.a);add(d.k==='people'?'Share':D.v||'Amount',unit(d,o.v),unit(d,n.v));
@@ -216,10 +219,12 @@ function status(){
   const n=dirty.size+pending().length,off=failed||navigator.onLine===false;
   const t=!localOk()?'Not saved! Keep this page open':asleep?(n?things(n)+' only on this device':'The online service is asleep'):!online&&!boxes.size?(slow||failed?'Your numbers have not loaded. Check the internet.':'Loading your numbers…'):tooBig?'One page is too big to go online. Remove a file or the logo.':!n&&online&&!failed&&navigator.onLine!==false?'Saved online':!n?'No internet. You can keep working.':off?things(n)+' only on this device':'Saving online…';
   const c=t==='Saved online'?'sok':t==='Saving online…'||t.startsWith('Loading')?'':'swarn';
-  for(const i of['st','st2','st3'])if($(i)){$(i).textContent=t;$(i).classList.toggle('sok',c==='sok');$(i).classList.toggle('swarn',c==='swarn')}
-  const B=$('sbar'),K=c==='sok'?'sok':n&&(off||asleep||dbFull)||!localOk()||tooBig?'sbad':'swait',big=c==='sok'?'✓ Saved online':t==='Saving online…'?'Saving online… please wait':n&&K==='sbad'&&localOk()&&!tooBig?'NOT saved online: '+n+(n===1?' change':' changes')+' only here':t;
-  if(B.dataset.k!==K||B.textContent!==big){B.dataset.k=K;B.textContent=big}if($('st4'))$('st4').textContent=K==='sok'?'':big;
-  document.title=(n&&K==='sbad'?'NOT SAVED - ':'')+'Sange bezan';
+  if(!n)status.since=0;else if(!status.since){status.since=Date.now();for(const w of[5100,20100])setTimeout(status,w)}
+  const age=status.since?Date.now()-status.since:0,bad=!localOk()||tooBig||n&&(dbFull||(off||asleep)&&age>5e3),slow1=n&&age>2e4;
+  for(const i of['st','st2','st3','st5'])if($(i)){$(i).textContent=i==='st5'&&n&&c==='swarn'?'Not saved online yet':t;$(i).classList.toggle('sok',c==='sok');$(i).classList.toggle('swarn',c==='swarn'&&!!n)}
+  const B=$('sbar'),K=bad?'sbad':slow1?'swait':'',big=!K?'':!localOk()||tooBig?t:bad?'NOT saved online: '+n+(n===1?' change':' changes')+' only here':'Still not saved online… please wait';
+  if(B.dataset.k!==K||B.textContent!==big){B.dataset.k=K;B.textContent=big;$('app').classList.toggle('sbon',!!K)}if($('st4'))$('st4').textContent=big;
+  document.title=(bad?'NOT SAVED - ':'')+'Sange bezan';
   const u=$('unsent');if(u){u.hidden=localOk()&&!(n&&!asleep&&(off||dbFull));if(!u.hidden)u.innerHTML=!localOk()?'<h2>This device has no room left</h2><p>Keep this page open until it says "Saved online". Then remove old photos or apps from this device.</p>':dbFull?'<h2>The online space is full</h2><p>New changes stay only on this device. Save a backup and tell the person who runs the app.</p>':`<h2>${things(n)} only on this device</h2><p>They go online by themselves when the internet is back. Until then do not sign out, and do not clear this browser.</p>`}
 }
 addEventListener('beforeunload',e=>{if(!LS.off&&(dirty.size||pending().length))e.preventDefault()});
@@ -227,7 +232,7 @@ SB.stop=()=>{ui();clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=tru
 
 // ---- the things that were changed on two devices
 const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done'};
-const vText=(k,v)=>v==null||v===''||Array.isArray(v)&&!v.length?'empty':v===true?'yes':v===false?'no':k==='logo'?'a picture':k==='w'&&Array.isArray(v)?v.map(x=>f(net(x))).join(' + '):Array.isArray(v)?v.map(x=>typeof x==='object'?'…':typeof x==='number'?f(x):x).join(' + '):typeof v==='number'?f(v):String(v);
+const vText=(k,v)=>v==null||v===''||Array.isArray(v)&&!v.length?'empty':v===true?'yes':v===false?'no':k==='logo'?'a picture':k==='w'&&Array.isArray(v)?v.map(x=>f(net(x))).join(' + '):k==='m'&&Array.isArray(v)?runs(v):Array.isArray(v)?v.map(x=>typeof x==='object'?'…':typeof x==='number'?f(x):x).join(' + '):typeof v==='number'?f(v):String(v);
 const KN={set:'Shop name and logo',weights:'Weight of roll and patti',steps:'Steps',people:'Partners'};
 const docName=(id,d)=>!d?'Page':d.k?(KN[d.k]||d.n||d.name||sName(id.replace(/^.*~/,'').replace(/^\d{4}-/,'').replace(/^(share)-\d{4}$/,'$1'))||'Page')+(d.y||d.sy?' '+(d.y||d.sy):''):'Box '+(d.n||'without a name')+(d.y?' '+d.y:'');
 function clashText(c){
@@ -266,7 +271,7 @@ function signOut(scope){
   if(d.open)d.close();d.innerHTML='<div id="so"></div>';d.showModal();const tm=setInterval(draw1,400);draw1();if(unsentN())sync();
 }
 function savedAsk(){
-  const n=unsentN(),d=$('dlg');d.innerHTML=`<h2>${n?things(n)+' not online yet':'Everything is saved online'}</h2><p>${n?'Keep the app open until the sign is green. Then it is safe to close it or to sign out.':'The sign is green, so it is safe to close the app.'}</p><p class="note"><b>Green:</b> saved online. <b>Yellow:</b> saving now, wait a moment. <b>Red:</b> only on this device, it needs the internet.</p><p class="note">On a phone the browser gives no warning when you close the app, so look at this sign first. What you typed stays on this phone and goes online the next time you open the app.</p><div class="acts"><button class="sec" id="sb1">Save a backup</button><button class="pri" id="dno">OK</button></div>`;
+  const n=unsentN(),d=$('dlg');d.innerHTML=`<h2>${n?things(n)+' not online yet':'Everything is saved online'}</h2><p>${n?'Keep the app open until it says "Saved online". Then it is safe to close it or to sign out.':'It is safe to close the app.'}</p><p class="note">The small text shows "Saved online" or "Saving online". A big coloured line comes only when something could not be saved online.</p><p class="note">On a phone the browser gives no warning when you close the app, so look for "Saved online" first. What you typed stays on this phone and goes online the next time you open the app.</p><div class="acts"><button class="sec" id="sb1">Save a backup</button><button class="pri" id="dno">OK</button></div>`;
   $('dno').onclick=()=>d.close();$('sb1').onclick=()=>{d.close();withPin(backupAsk)};d.showModal();if(n){wait=4000;sync()}
 }
 async function newPass(){
@@ -354,8 +359,8 @@ function newPin(){
 
 // ---- the list
 function card(b){
-  const c=calc(b),q=b.m.length||b.w.length,parts=[...b.m.map(x=>f(x)),...(b.w.length?[f(sum(b.w.map(net)))+' kg']:[])],off=[...b.d.map(x=>f(x)+' m'),...(b.dk||[]).map(x=>f(x)+' kg'),...(b.da||[]).map(x=>'AED '+f(x))];
-  return`<button class="box${cur?.id===b.id?' on':''}" data-id="${esc(b.id)}"><span class="bt"><b dir="auto">${esc(b.n)||'No name'}</b><span class="pr">${b.p!=null?f(b.p,3):b.a.length?'Amount':'No price'}</span></span><span class="ms">${parts.join(' + ')}</span>${off.length?`<span class="off">− ${off.join(' − ')}</span>`:''}<span class="bb"><strong class="${b.ca?'ha':''}">${f(c.total)}</strong>${q?`<span class="mt${b.cm?' hm':''}">${f(c.met)} m</span>`:''}</span></button>`;
+  const c=calc(b),q=b.m.length||b.w.length,parts=[...plus(b.m).map(x=>f(x)),...(b.w.length?[f(sum(b.w.map(net)))+' kg']:[])],gone=sold(b.m),off=[...b.d.map(x=>f(x)+' m'),...(b.dk||[]).map(x=>f(x)+' kg'),...(b.da||[]).map(x=>'AED '+f(x))];
+  return`<button class="box${cur?.id===b.id?' on':''}" data-id="${esc(b.id)}"><span class="bt"><b dir="auto">${esc(b.n)||'No name'}</b><span class="pr">${b.p!=null?f(b.p,3):b.a.length?'Amount':'No price'}</span></span><span class="ms">${parts.join(' + ')}${gone.length?' − '+gone.map(x=>f(x)).join(' − ')+' sold':''}</span>${off.length?`<span class="off">− ${off.join(' − ')}</span>`:''}<span class="bb"><strong class="${b.ca?'ha':''}">${f(c.total)}</strong>${q?`<span class="mt${b.cm?' hm':''}">${f(c.met)} m</span>`:''}</span></button>`;
 }
 function found(){
   const q=$('q').value.trim(),v=num(q),ql=clean(q).toLowerCase(),qn=q.toLowerCase();let a=live();
@@ -400,15 +405,15 @@ function fill(){
 }
 function parts(){
   const b=cur,c=calc(b),chip=(k,a,t)=>a.map((x,i)=>`<button data-k="${k}" data-i="${i}" class="${edit?.k===k&&edit.i===i?'ed1':''}">${t(x)}</button>`).join('');
-  $('cm').innerHTML=chip('m',b.m,x=>f(x));$('ca').innerHTML=chip('a',b.a,x=>f(x));if(dm==='dk'&&!b.w.length)dm='d';
+  $('cm').innerHTML=chip('m',b.m,x=>x<0?`− ${f(-x)} sold`:f(x));$('ca').innerHTML=chip('a',b.a,x=>f(x));if(dm==='dk'&&!b.w.length)dm='d';
   $('cd').innerHTML=[['d',' m'],['dk',' kg'],['da',' AED']].map(([D,u])=>(b[D]||[]).map((x,i)=>`<button data-k="d" data-dm="${D}" data-i="${i}" class="${edit?.k==='d'&&dm===D&&edit.i===i?'ed1':''}">− ${f(x)}${u}</button>`).join('')).join('');
   document.querySelectorAll('[data-dm2]').forEach(e=>{e.setAttribute('aria-pressed',e.dataset.dm2===dm);e.hidden=e.dataset.dm2==='dk'&&!b.w.length});
   const rOn=useR||edit?.k==='w'&&(b.w[edit.i]?.r||b.w[edit.i]?.p||b.w[edit.i]?.x!=null);$('ur').checked=useR;document.querySelectorAll('.ro').forEach(e=>e.hidden=!rOn);$('pw').classList.toggle('slim',!rOn);
   $('cw').innerHTML=chip('w',b.w,w=>`<span>${f(w.k)} kg${w.r?', '+f(w.r)+' rolls':''}${w.p?', '+f(w.p)+' patti':''}</span><strong>${f(net(w))} kg</strong>`);
   $('wn').textContent=b.w.length?(c.wm?`${c.dk?f(c.kg+c.dk)+' − '+f(c.dk)+' = ':''}${f(c.kg)} kg ÷ ${f(b.sk,3)} × ${f(b.sm)} = ${f(c.wm)} metres`:`${f(c.kg)} kg. Type the sang to get the metres.`):'Sang is the sample roll: how many metres, and how many kg it weighs.';
-  $('calc').innerHTML=(b.m.length||b.w.length||b.d.length?`<span class="${b.cm?'hm':''}">${c.off?f(c.gross)+' − '+f(c.off)+' = ':''}${f(c.met)} m</span><span>× ${f(b.p||0,3)}${b.a.length?' + '+f(c.amt):''}${c.da?' − '+f(c.da):''} =</span>`:c.da?`<span>${f(c.amt)} − ${f(c.da)} =</span>`:'')+`<strong class="${b.ca?'ha':''}">${f(c.total)}</strong>`;
-  const ro=b.m.length+sum(b.w.map(w=>w.r));$('calc').innerHTML+=ro>1?`<small>${f(ro)} rolls</small>`:'';
-  $('ed').textContent=c.met<0||c.kg<0||c.total<0?'The discount is more than what is in this box.':'';
+  const S1=sum(sold(b.m));$('calc').innerHTML=(b.m.length||b.w.length||b.d.length?`<span class="${b.cm?'hm':''}">${c.off||S1?f(c.gross+S1)+(S1?' − '+f(S1)+' sold':'')+(c.off?' − '+f(c.off):'')+' = ':''}${f(c.met)} m</span><span>× ${f(b.p||0,3)}${b.a.length?' + '+f(c.amt):''}${c.da?' − '+f(c.da):''} =</span>`:c.da?`<span>${f(c.amt)} − ${f(c.da)} =</span>`:'')+`<strong class="${b.ca?'ha':''}">${f(c.total)}</strong>`;
+  const ro=plus(b.m).length+sum(b.w.map(w=>w.r));$('calc').innerHTML+=ro>1?`<small>${f(ro)} rolls</small>`:'';
+  $('ed').textContent=c.met<0||c.kg<0||c.total<0?c.gross<0?'More metres are sold than what is in this box. Check the minus numbers.':'The discount is more than what is in this box.':'';
   $('tm').setAttribute('aria-pressed',b.cm);$('ta').setAttribute('aria-pressed',b.ca);
   for(const k in F){const on=edit?.k===k;document.querySelector(`[data-rem="${k}"]`).hidden=!on;document.querySelector(`[data-add="${k}"]`).textContent=on?'Save':k==='d'?'Take off':'Add'}
   same();
@@ -432,10 +437,13 @@ function add(k,quiet){ // returns false when what is typed cannot be used
     if(w.x==null&&(w.r>0&&w.rw==null||w.p>0&&w.pw==null)){$('pw').querySelector('details').open=true;return err('First write the weight of one empty '+(w.r>0&&w.rw==null?'roll':'patti')+' below.')}
     if(w.x==null&&w.k-w.r*w.rw-w.p*w.pw<0)return err('The rolls and patti weigh more than the total kg.');
     if(edit?.k===k)cur.w[edit.i]=w;else cur.w.push(w);
+  }else if(k==='m'){
+    const t=metres($('im').value);if(!t||edit?.k===k&&t.length!==1)return err('Use a number, like 12 or 8.5. For sold metres write −11.');
+    const M=[...cur.m];edit?.k===k?M.splice(edit.i,1,...t):M.push(...t);const c=calc(cur);if(sold(t).length&&r2(sum(M)+c.wm)<0)return err(below(sum(plus(M))-sum(sold(M))+sum(sold(t))+c.wm,sum(sold(t))));cur.m=M;
   }else if(edit?.k===k){const v=num($(F[k][0]).value);if(!(v>0))return err('Use a number, like 12 or 8.5.');arr(k)[edit.i]=v}
   else{
-    const t=terms($(F[k][0]).value);if(!t||(k!=='m'&&t.d.length))return err('Use a number, like 12 or 8.5.');
-    arr(k).push(...t.m);if(k==='m')cur.d.push(...t.d);
+    const t=terms($(F[k][0]).value);if(!t||t.d.length)return err('Use a number, like 12 or 8.5.');
+    arr(k).push(...t.m);
   }
   F[k].forEach(i=>$(i).value='');$('wx').placeholder='';$('e'+k).textContent='';edit=null;changed();ui();
   if(!quiet)$(F[k][0]).focus();return true;
@@ -557,7 +565,7 @@ const list=l=>get(Y+'-'+l,{k:'list',l});
 const all=k=>[...boxes.values()].filter(d=>d.k===k&&!d.del&&d.y===Y&&inF(d)).sort((a,b)=>a.c-b.c);
 const customs=()=>all('custom'),godams=()=>all('godam');
 const vsum=d=>r2(sum(d.rows.map(r=>r.v||0)));
-const runs=(m,w='')=>{const o=[];for(const x of m)o.at(-1)?.[0]===x?o.at(-1)[1]++:o.push([x,1]);return o.map(([x,n])=>n>1?n+w+' × '+f(x):f(x)).join(' + ')};
+const runs=(m,w='')=>{const o=[],g=sold(m);for(const x of plus(m))o.at(-1)?.[0]===x?o.at(-1)[1]++:o.push([x,1]);return o.map(([x,n])=>n>1?n+w+' × '+f(x):f(x)).join(' + ')+(g.length?g.map(x=>' − '+f(x)).join('')+' sold':'')};
 const gm=r=>r2(sum(r.m)),gv=r=>r2(gm(r)*(r.p||0));
 const gsum=g=>r2(sum(g.rows.map(gv)));
 const shopT=()=>r2(sum(live().map(b=>calc(b).total)));
@@ -738,17 +746,28 @@ function godH(){
   const v=num(gq),q=gq.toLowerCase(),rs=g.rows.filter(r=>!q||r.n.toLowerCase().includes(q)||r.p===v);
   return head(sName('godams'),godT())+`<div class="tabsg">${all.map(x=>`<button data-g="${esc(x.id)}" aria-pressed="${x===g}"><bdi>${esc(x.n)}</bdi></button>`).join('')}<button data-a="gnew">New godam</button></div><div class="scroll">${lastH()}
   <div class="pad"><h2><bdi>${esc(g.n)}</bdi>: ${f(gsum(g))}</h2><div class="acts"><button class="sec" data-a="gimp">Bring in Excel or PDF</button><button class="sec" data-a="gren">Rename</button><button class="del" data-a="gdel">Delete godam</button></div></div>
-  <form class="form" id="gf"><label>Fabric name<input id="g_n" data-keep dir="auto" autocomplete="off" enterkeyhint="next" value="${esc(e?.n||'')}"></label><label>Price<input id="g_p" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${e?.p??''}"></label><fieldset class="rolls"><legend>Metres of each roll <b id="gtot"></b></legend>${[...Array(gn)].map((_,n)=>`<label><span>${n+1}</span><input id="g_r${n}" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="Roll ${n+1}" value="${pend[n]??''}"></label>`).join('')}</fieldset><div class="btns"><button class="pri">${e?'Save':'Add fabric'}</button><button type="button" class="sec" data-a="groll">More rolls</button>${e?'<button type="button" class="sec" data-a="gcan">Cancel</button><button type="button" class="rem" data-a="grem">Remove fabric</button>':''}</div><p class="err" id="gerr"></p></form>
+  <form class="form" id="gf"><label>Fabric name<input id="g_n" data-keep dir="auto" autocomplete="off" enterkeyhint="next" value="${esc(e?.n||'')}"></label><label>Price<input id="g_p" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${e?.p??''}"></label><fieldset class="rolls"><legend>Metres of each roll <b id="gtot"></b></legend>${[...Array(gn)].map((_,n)=>`<label><span>${n+1}</span><input id="g_r${n}" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="Roll ${n+1}" value="${pend[n]??''}"></label>`).join('')}</fieldset><div class="btns"><button class="pri">${e?'Save':'Add fabric'}</button><button type="button" class="sec minus" data-minus="g">− Sold</button><button type="button" class="sec" data-a="groll">More rolls</button>${e?'<button type="button" class="sec" data-a="gcan">Cancel</button><button type="button" class="rem" data-a="grem">Remove fabric</button>':''}</div><p class="err" id="gerr"></p></form>
   ${searchH(g.rows.length)}${rs.length?`<p class="note tip">Tap a fabric to change its rolls.</p><table class="c4"><thead><tr><th class="b">Fabric</th><th class="b rc">Rolls</th><th class="b">Price</th><th class="b">Metres</th><th class="b">AED</th></tr></thead><tbody>${rs.map(r=>`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}"><td><button class="nm"><bdi>${esc(r.n)}</bdi></button>${r.m.length>1?`<small class="rs">${runs(r.m,' rolls')}</small>`:''}</td><td class="rc">${r.m.length>1?runs(r.m,' rolls'):r.m.length?'1 roll':''}</td><td>${f(r.p||0,3)}</td><td>${f(gm(r))}</td><td>${f(gv(r))}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><p>${q?'Nothing found.':'No fabric in this godam yet.'}</p></div>`}</div>`;
 }
 const look={m:'auto',c:'blue',...LS.get('sb.look',{})};
 let gn=12;
 const slots=n=>gn=Math.max(12,Math.ceil((n+1)/4)*4);
 const rollIn=()=>[...$('pg').querySelectorAll('.rolls input')];
-function rolls(){const o=[];for(const i of rollIn()){if(!i.value.trim())continue;const t=terms(i.value);if(!t||t.d.length){$('gerr').textContent='Use a number for the metres, like 25.5.';i.focus();return null}o.push(...t.m)}return o}
+// the minus button: the number keyboard of many phones has no minus
+let lastRoll=null;
+document.addEventListener('focusin',e=>{if(e.target.closest?.('.rolls'))lastRoll=e.target.id});
+document.addEventListener('pointerdown',e=>{if(e.target.closest('[data-minus]'))e.preventDefault()}); // the keyboard stays open
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-minus]');if(!b)return;let i=$(b.dataset.minus);
+  if(!i){const a=rollIn();i=a.find(x=>x.id===lastRoll);if(!i||i!==document.activeElement&&i.value.trim())i=a.find(x=>!x.value.trim())}
+  if(!i){gn+=4;render();i=$('g_r'+(gn-4))}
+  i.focus();const a=i.selectionStart??i.value.length,z=i.selectionEnd??a;i.setRangeText('-',a,z,'end');i.dispatchEvent(new Event('input',{bubbles:true}));
+});
+function rolls(){const o=[];for(const i of rollIn()){if(!i.value.trim())continue;const t=metres(i.value);if(!t){$('gerr').textContent='Use a number for the metres, like 25.5. For sold metres write −11.';i.focus();return null}o.push(...t)}
+  if(r2(sum(o))<0){$('gerr').textContent=below(sum(plus(o)),sum(sold(o)));return null}return o}
 function spread(i){ // 7x25.5 fills seven places
   const t=terms(i.value);if(!t||t.d.length||t.m.length<2)return false;const a=rollIn(),n=a.indexOf(i),v=a.map(x=>x.value);v.splice(n,1,...t.m);const k=v.filter((x,j)=>j<n+t.m.length||String(x).trim());pend=k;slots(k.length);const nm=$('g_n').value,p=$('g_p').value;render.p='';render();$('g_n').value=nm;$('g_p').value=p;$('g_r'+Math.min(gn-1,n+t.m.length)).focus();gsumUp();return true}
-function gsumUp(){const o=rollIn().map(i=>terms(i.value)?.m||[]).flat();if($('gtot'))$('gtot').textContent=o.length?o.length+(o.length===1?' roll, ':' rolls, ')+f(sum(o))+' m':''}
+function gsumUp(){const o=rollIn().map(i=>metres(i.value)||[]).flat(),n=plus(o).length,z=sum(sold(o));if($('gtot'))$('gtot').textContent=o.length?n+(n===1?' roll, ':' rolls, ')+(z?f(z)+' m sold, ':'')+f(sum(o))+' m':''}
 // ---- result first, the calculation behind it
 function finH(){
   const d=final(),T=fT(d),D=decT(),part=(k,t,v,c)=>`<div class="side1 ${c}"><h2>${t}</h2><b data-t="${k}">${f(v)}</b></div>${d[k].map(r=>`<div class="fin" data-l="${k}" data-i="${esc(r.i)}"><input id="fa_${esc(r.i)}" class="a" dir="auto" aria-label="Line name" value="${esc(r.a)}" autocomplete="off">${isAuto(r.s)?`<output class="v" data-auto="${r.s}">${f(lv(r))}</output>`:`<input id="fv_${esc(r.i)}" class="v" inputmode="decimal" aria-label="Amount for ${esc(r.a)}" value="${r.v==null?'':f(r.v)}" autocomplete="off">`}<button class="x" data-a="fdel" aria-label="Remove ${esc(r.a)}">×</button>${r.s?`<div class="src">${srcH(r)}</div>`:''}</div>`).join('')}<div class="pad"><button class="sec" data-a="fadd" data-k="${k}">Add a line</button></div>`;
