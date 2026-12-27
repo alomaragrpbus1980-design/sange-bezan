@@ -44,9 +44,54 @@ const copy=x=>JSON.parse(JSON.stringify(x));
 
 const noRoom=new Set(),kept=(id,ok)=>{ok?noRoom.delete(id):noRoom.add(id);return ok}; // pages this device could not write down
 const localOk=()=>![...noRoom].some(id=>dirty.has(id));
+// ---- last changes: a small diary, one for each kind of page and year, on all devices
+// Lists are written down at once. Boxes and pages that save while typing are written down when you leave them, so one change is one line.
+const seen=new Map(),liveWas=new Map(),LIVE=['final','share','people','decor'];
+const isBox=b=>!b.k&&Array.isArray(b.m)&&Array.isArray(b.w),isLive=b=>isBox(b)||LIVE.includes(b.k);
+const tracked=b=>isLive(b)||Array.isArray(b.rows)&&(b.k==='godam'||b.k==='custom'||b.k==='assets'||b.k==='list'&&b.l!=='count');
+const seeNow=b=>{if(tracked(b))seen.set(b.id,JSON.stringify(b))};
+for(const b of boxes.values())seeNow(b);
+const logId=b=>(b.f?b.f+'~':'')+(b.sy||b.y||'all')+'-log-'+(isBox(b)?'shop':b.k==='godam'?'godams':b.k==='custom'?'x-'+b.id:b.k==='list'?b.l:b.k);
+const rowName=r=>r.n||r.a||(r.d?mon(r.d):'')||'No name',rollsT=m=>f(sum(m))+' m'+(m.length>1?' in '+m.length+' rolls':'');
+const rowsOf=d=>d.k==='final'?[...(d.have||[]),...(d.owe||[])]:d.k==='decor'?[...(d.rows||[]),...(d.offs||[]).map(r=>({...r,a:r.a||'Taken off'}))]:d.k==='share'?(d.rows||[]).map(r=>({...r,a:r.n,n:undefined})):d.rows||[];
+const boxM=b=>f(calc(b).met)+' m',unit=(d,v)=>v==null?'':d.k==='people'?f(v)+'%':'AED '+f(v);
+const rowText=(r,d)=>isBox(r)?[r.m.length||r.w.length?boxM(r):'',r.p!=null?'price '+f(r.p,3):'','AED '+f(calc(r).total)].filter(Boolean).join(', '):r.m?[r.m.length?rollsT(r.m):'',r.p?'price '+f(r.p,3):''].filter(Boolean).join(', '):unit(d,r.v);
+function rowDiff(o,n,d){
+  const out=[],add=(t,a,b)=>{if((a||'')!==(b||''))out.push(`${t}${a||'empty'} → ${b||'empty'}`)};
+  add('',rowName(o),rowName(n));
+  if(isBox(n)){const x=calc(o),y=calc(n);add('',boxM(o),boxM(n));add('price ',o.p==null?'':f(o.p,3),n.p==null?'':f(n.p,3));add('discount ',x.dv?f(x.dv):'0',y.dv?f(y.dv):'0');add('total AED ',f(x.total),f(y.total));
+    if(!out.length&&!(eq(o.m,n.m)&&eq(o.w,n.w)&&eq(o.a,n.a)))out.push('the parts changed, the total is the same');
+    if(o.cm!==n.cm)out.push(n.cm?'metres ticked':'metres tick taken off');if(o.ca!==n.ca)out.push(n.ca?'amount ticked':'amount tick taken off');return out.join(', ')}
+  if(n.m||o.m){const a=o.m||[],b=n.m||[];if(!eq(a,b)){const x=rollsT(a),y=rollsT(b);out.push(x===y?'the rolls changed, still '+y:x+' → '+y)}add('price ',f(o.p||0,3),f(n.p||0,3))}
+  else add('',unit(d,o.v),unit(d,n.v));
+  add('money in the shop ',o.cap==null?'':f(o.cap),n.cap==null?'':f(n.cap));add('',o.b,n.b);add('paid by ',o.how,n.how);add('cheque ',o.no,n.no);if(o.a||n.a)add('date ',mon(o.d),mon(n.d));return out.join(', ');
+}
+function track(b){
+  if(!tracked(b))return;const was=seen.get(b.id)||null;seeNow(b);if(track.off)return;
+  if(track.undo){liveWas.delete(b.id);const L=boxes.get(logId(b)),e=L&&!L.del&&L.rows.at(-1);if(e&&Date.now()-e.at<6e4){let n=L.rows.length;while(n&&L.rows[n-1].at===e.at&&(!e.g||L.rows[n-1].g===e.g))n--;L.rows=L.rows.slice(0,n);save(L)}return}
+  if(isLive(b)){if(!liveWas.has(b.id))liveWas.set(b.id,was);return}
+  diary(b,was&&JSON.parse(was));
+}
+function flushLive(but){for(const[id,w]of[...liveWas])if(id!==but){liveWas.delete(id);const b=boxes.get(id);if(b)diary(b,w&&JSON.parse(w))}}
+function diary(b,o){
+  const E=[],g=b.k==='godam',put=(w,r,x)=>E.push({w,r:r.i||r.id,n:rowName(r),x}),off=x=>!x||x.del;
+  if(isBox(b)){if(off(o)&&off(b))return;if(off(o)){if(used(b))put('add',b,rowText(b))}else if(b.del)put('del',o,rowText(o));else{const x=rowDiff(o,b);if(x)put('chg',b,x)}}
+  else{
+    if(g&&!o)E.push({w:'gadd',n:b.n});else if(o&&!!o.del!==!!b.del){if(g)E.push({w:b.del?'gdel':'gadd',n:b.n})}else if(g&&o.n!==b.n)E.push({w:'chg',n:b.n,x:'Godam name '+o.n+' → '+b.n});
+    if(b.k==='share'&&(o?.profit??null)!==(b.profit??null))E.push({w:'chg',n:'Profit',x:`${o?.profit==null?'empty':f(o.profit)} → ${b.profit==null?'empty':f(b.profit)}`});
+    if(!b.del&&!o?.del){const O=new Map(rowsOf(o||{k:b.k}).map(r=>[r.i,r])),R=rowsOf(b),N=new Set(R.map(r=>r.i)),quiet=b.k==='final'||b.k==='share';
+      for(const r of R){const q=O.get(r.i);if(!q){if(!(quiet&&r.v==null))put('add',r,rowText(r,b))}else{const x=eq(q,r)?'':rowDiff(q,r,b);if(x)put('chg',r,x)}}
+      for(const r of O.values())if(!N.has(r.i)&&!(quiet&&r.v==null))put('del',r,rowText(r,b))}
+  }
+  if(!E.length)return;
+  const id=logId(b),p=boxes.get(id),L=p&&!p.del?p:{id,k:'log',t:p?.t||0,...(b.y?{y:b.y}:{}),...(b.f?{f:b.f}:{}),rows:[]},at=Date.now();
+  let list=E;for(const w of['add','del']){const m=E.filter(e=>e.w===w);if(m.length>5)list=[...list.filter(e=>e.w!==w),{w,n:m.length+' lines'}]}
+  for(const e of list)L.rows.push({i:rid(),at,dv:/Mobi|Android|iPhone|iPad/.test(navigator.userAgent)?'phone':'computer',...(g?{g:b.id}:{}),...e});
+  if(L.rows.length>200)L.rows=L.rows.slice(-120);save(L);
+}
 function persist(b){if(b)kept(b.id,LS.set('sb.d.'+b.id,b));status()}
 function save(b){
-  b.t=Math.max(Date.now(),(b.t||0)+1);boxes.set(b.id,b);
+  b.t=Math.max(Date.now(),(b.t||0)+1);boxes.set(b.id,b);track(b);
   const mark=dirty.has(b.id)&&!noRoom.has(b.id)||LS.set('sb.b.'+b.id,base.get(b.id)??null);dirty.add(b.id); // the mark first: a page without it would never go online
   persist(b);if(!mark){noRoom.add(b.id);status()}jot(b.id);clearTimeout(save.h);save.h=setTimeout(sync,500);
 }
@@ -57,7 +102,7 @@ const jot=id=>{if(!LS.off)ddb('readwrite',s=>dirty.has(id)?s.put({b:copy(boxes.g
 async function jotted(){
   let K,V;try{[K,V]=[await ddb('readonly',s=>s.getAllKeys(),'u'),await ddb('readonly',s=>s.getAll(),'u')]}catch{return}
   let ch=false;K.forEach((id,n)=>{const{b,o}=V[n],now=boxes.get(id);if(now&&dirty.has(id)&&now.t>=b.t||now&&!dirty.has(id)&&(now.t>b.t||eq(now,b)))return jot(id);
-    boxes.set(id,b);dirty.add(id);base.set(id,o);LS.set('sb.b.'+id,o);persist(b);ch=true});
+    boxes.set(id,b);seeNow(b);dirty.add(id);base.set(id,o);LS.set('sb.b.'+id,o);persist(b);ch=true});
   if(ch&&!cur){pickYear();render()}
 }
 
@@ -93,8 +138,8 @@ function arrive(id,data,r){ // a page as it is online now. Returns true when the
     if(fl&&eq(JSON.parse(fl),data))b=data; // our own change did arrive, only the answer was lost
     if(!b&&mine.nb){n=copy(data);mergeRows(n,mine);n.t=Math.max(data.t||0,mine.t||0)}else({r:n,out}=join2(b,copy(mine),data));
     const x=copy(n),y=copy(data);delete x.t;delete y.t;const same1=eq(x,y);if(same1)n=data;
-    boxes.set(id,n);persist(n);if(same1)clean1(id);else if(!LS.set('sb.b.'+id,json))noRoom.add(id);
-  }else{boxes.set(id,n);persist(n)}
+    boxes.set(id,n);seeNow(n);persist(n);if(same1)clean1(id);else if(!LS.set('sb.b.'+id,json))noRoom.add(id);
+  }else{boxes.set(id,n);seeNow(n);persist(n)}
   if(!noRoom.has(id))settled(id,json,r);else{base.set(id,json);rev.set(id,r);LS.del('sb.r.'+id);LS.del('sb.cur');noCur=true}if(dirty.has(id))jot(id); // no room on this device: ask for everything again next time
   if(cur?.id===id){cur=boxes.get(id);edit=null;cur.del?leave():fill(true)}
   if(out.length&&!KEEP.includes(id)){const c=boxes.get('clash')||{id:'clash',k:'clash',t:0,rows:[]};c.rows=[...c.rows,...out.map(o=>({i:rid(),id,...o,at:Date.now()}))].slice(-200);save(c);toast('Changed on two devices. Look at the first page.')}
@@ -148,6 +193,9 @@ function status(){
   const t=!localOk()?'Not saved! Keep this page open':asleep?(n?things(n)+' only on this device':'The online service is asleep'):!online&&!boxes.size?(slow||failed?'Your numbers have not loaded. Check the internet.':'Loading your numbers…'):tooBig?'One page is too big to go online. Remove a file or the logo.':!n&&online&&!failed&&navigator.onLine!==false?'Saved online':!n?'No internet. You can keep working.':off?things(n)+' only on this device':'Saving online…';
   const c=t==='Saved online'?'sok':t==='Saving online…'||t.startsWith('Loading')?'':'swarn';
   for(const i of['st','st2','st3'])if($(i)){$(i).textContent=t;$(i).classList.toggle('sok',c==='sok');$(i).classList.toggle('swarn',c==='swarn')}
+  const B=$('sbar'),K=c==='sok'?'sok':n&&(off||asleep||dbFull)||!localOk()||tooBig?'sbad':'swait',big=c==='sok'?'✓ Saved online':t==='Saving online…'?'Saving online… please wait':n&&K==='sbad'&&localOk()&&!tooBig?'NOT saved online: '+n+(n===1?' change':' changes')+' only here':t;
+  if(B.dataset.k!==K||B.textContent!==big){B.dataset.k=K;B.textContent=big}if($('st4'))$('st4').textContent=K==='sok'?'':big;
+  document.title=(n&&K==='sbad'?'NOT SAVED - ':'')+'Sange bezan';
   const u=$('unsent');if(u){u.hidden=localOk()&&!(n&&!asleep&&(off||dbFull));if(!u.hidden)u.innerHTML=!localOk()?'<h2>This device has no room left</h2><p>Keep this page open until it says "Saved online". Then remove old photos or apps from this device.</p>':dbFull?'<h2>The online space is full</h2><p>New changes stay only on this device. Save a backup and tell the person who runs the app.</p>':`<h2>${things(n)} only on this device</h2><p>They go online by themselves when the internet is back. Until then do not sign out, and do not clear this browser.</p>`}
 }
 addEventListener('beforeunload',e=>{if(!LS.off&&(dirty.size||pending().length))e.preventDefault()});
@@ -177,12 +225,25 @@ function clashAsk(){
 
 // ---- your account
 const accH=()=>`<div class="mid2"><h2>Your account</h2><p class="note" style="margin:0 0 12px"><bdi>${esc(SB.email)}</bdi></p><div class="acts pt0"><button class="sec" data-a="apin">${pinD()?'Change PIN':'Choose a PIN'}</button><button class="sec" data-a="apass">Change password</button><button class="sec" data-a="aout">Sign out</button><button class="sec" data-a="aall">Sign out on all devices</button></div><p class="note">Signing out also removes your numbers from this device. They stay in your account.</p></div>`;
-async function signOut(scope){
-  if(dirty.size||pending().length)await sync();
-  const go1=async()=>{const{error}=await SB.c.auth.signOut({scope});if(error&&scope==='global')return toast('No connection. Try again when the internet is back.');
-    clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;for(const k of LS.keys(''))LS.del(k);try{(await FDB).close();indexedDB.deleteDatabase(DBN)}catch{}try{(await DDB).close();indexedDB.deleteDatabase(DDN)}catch{}location.replace(location.pathname)};
-  if(dirty.size||pending().length){ask('Not everything is online yet','',things(dirty.size+pending().length)+' only on this device. If you sign out now, they are lost for ever. Stay signed in until it says "Saved online".',()=>{go1()},'Sign out anyway');return}
-  go1();
+const unsentN=()=>dirty.size+pending().length;
+const wipeOut=async scope=>{const{error}=await SB.c.auth.signOut({scope});if(error&&scope==='global')return toast('No connection. Try again when the internet is back.');
+  clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;for(const k of LS.keys(''))LS.del(k);try{(await FDB).close();indexedDB.deleteDatabase(DBN)}catch{}try{(await DDB).close();indexedDB.deleteDatabase(DDN)}catch{}location.replace(location.pathname)};
+// before leaving: what is not online yet is lost with signing out, so wait for it or save a backup first
+function signOut(scope){
+  flushLive();const d=$('dlg');let kind='',leave=false;
+  const draw1=()=>{
+    if(!d.open||!d.querySelector('#so'))return clearInterval(tm);const n=unsentN(),k=n?'n'+n+(leave?'w':'')+(failed||navigator.onLine===false):'ok';
+    if(!n&&leave){clearInterval(tm);d.close();return void wipeOut(scope)}if(k===kind)return;kind=k;
+    $('so').innerHTML=n?`<h2>Wait! Not saved online yet</h2><p class="sbig">${things(n)} only on this device. If you sign out now, ${n===1?'it is':'they are'} lost for ever.</p><p>${leave?'Waiting… You are signed out by itself when everything is saved.':failed||navigator.onLine===false?'There is no connection now. Go near the internet and wait, or save a backup file first.':'It takes only a moment.'}</p><div class="sos">${leave?'':'<button class="pri" id="sw">Wait until it is saved, then sign out</button>'}<button class="sec" id="sb1">Save a backup first</button><button class="sec" id="dno">Stay signed in</button><button class="del" id="sx">Sign out and lose ${n===1?'it':'them'}</button></div>`
+      :`<h2>Sign out${scope==='global'?' on all devices':''}?</h2><p class="sbig ok1">✓ Everything is saved online.</p>${scope==='global'?'<p>Changes that are not online yet on your other devices would be lost. Look there first.</p>':''}${hasData()&&Date.now()-bkAt()>OLD?`<p>${bkAt()?'Your last backup file was saved '+daysAgo(bkAt())+'.':'You have no backup file yet.'} It is good to save one first.</p>`:''}<div class="sos"><button class="sec" id="sb1">Save a backup first</button><button class="pri" id="sy">Sign out</button><button class="sec" id="dno">Stay signed in</button></div>`;
+    $('dno').onclick=()=>d.close();$('sb1').onclick=()=>{d.close();withPin(backupAsk)};
+    if($('sw'))$('sw').onclick=()=>{leave=true;wait=4000;sync();draw1()};if($('sy'))$('sy').onclick=()=>{d.close();unsentN()?signOut(scope):wipeOut(scope)};if($('sx'))$('sx').onclick=()=>{d.close();wipeOut(scope)};
+  };
+  if(d.open)d.close();d.innerHTML='<div id="so"></div>';d.showModal();const tm=setInterval(draw1,400);draw1();if(unsentN())sync();
+}
+function savedAsk(){
+  const n=unsentN(),d=$('dlg');d.innerHTML=`<h2>${n?things(n)+' not online yet':'Everything is saved online'}</h2><p>${n?'Keep the app open until the sign is green. Then it is safe to close it or to sign out.':'The sign is green, so it is safe to close the app.'}</p><p class="note"><b>Green:</b> saved online. <b>Yellow:</b> saving now, wait a moment. <b>Red:</b> only on this device, it needs the internet.</p><p class="note">On a phone the browser gives no warning when you close the app, so look at this sign first. What you typed stays on this phone and goes online the next time you open the app.</p><div class="acts"><button class="sec" id="sb1">Save a backup</button><button class="pri" id="dno">OK</button></div>`;
+  $('dno').onclick=()=>d.close();$('sb1').onclick=()=>{d.close();withPin(backupAsk)};d.showModal();if(n){wait=4000;sync()}
 }
 async function newPass(){
   const d=$('dlg');d.innerHTML='<form id="pwf"><h2>Change password</h2><label>Password now<input id="pw0" type="password" autocomplete="current-password" required></label><label>New password, at least 12 letters and numbers<input id="pw1" type="password" autocomplete="new-password" minlength="12" required></label><p class="err" id="pwe"></p><div class="acts"><button type="button" id="dno">Cancel</button><button class="pri">Save</button></div></form>';
@@ -216,8 +277,9 @@ async function pinCheck(p){
 async function passCheck(pw){
   const{error:e}=await SB.c.auth.signInWithPassword({email:SB.email,password:pw});
   if(!e){triesOff();return''}
-  return e.code==='invalid_credentials'?'The password is not right.':e.status===429?'Too many tries. Wait a few minutes and try again.':'The password needs the internet. Check it and try again.';
+  return e.code==='invalid_credentials'?'The password is not right.':e.status===429?'Too many tries. Wait a few minutes and try again.':NONET;
 }
+const NONET='The password needs the internet. Check it and try again.';
 const pinIn=(id,l)=>`<label>${l}<input class="pin" id="${id}" data-keep inputmode="numeric" maxlength="6" autocomplete="off" enterkeyhint="done"></label>`;
 // where: 'app' when the app opens, 'page' for the result and the profile, 'dlg' for a button
 function lockForm(w){
@@ -230,7 +292,7 @@ const lockPage=()=>`<div class="scroll"><section class="hero slim"><h1><bdi>${es
 const pinH=()=>pinKnown()&&!pinD()?`<button class="go big" data-a="pset">${ico('M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3M12 15v2')}<span>Choose a PIN<small>It locks the result and the Shop profile</small></span><i aria-hidden="true">›</i></button>`:'';
 function lockApp(){
   if(!pinD())return;openP=false;lkPass=false;if($('dlg').open)$('dlg').close();$('toast').hidden=true;$('app').hidden=true;
-  $('lock').innerHTML=`${LOGO('lg')}<div class="abox">${lockForm('app')}</div>`;$('lock').hidden=false;$('lock').querySelector('input').focus();if(isPriv(page))render();
+  $('lock').innerHTML=`${LOGO('lg')}<p id="st4" role="status"></p><div class="abox">${lockForm('app')}</div>`;$('lock').hidden=false;$('lock').querySelector('input').focus();status();if(isPriv(page))render();
 }
 function pinAsk(fn){pinThen=fn;lkPass=false;const d=$('dlg');d.innerHTML=lockForm('dlg');d.showModal()}
 const withPin=fn=>openP||!pinD()?fn():pinAsk(fn);
@@ -292,7 +354,7 @@ function draw(){
     const a=found(),v=num(q);
     h=a.length?`<div class="grid">${a.map(card).join('')}</div>`:!all.length?`<div class="empty"><h2>Start your first box</h2><p>Type the fabric name, the price and the metres. Press Next box to go on.</p><button class="pri" data-do="new">New box</button></div>`:q?`<div class="empty"><h2>No box found</h2><p>Nothing matches “<bdi>${esc(q)}</bdi>”.</p><button class="pri" data-do="q">New box with this ${v===v?'price':'name'}</button></div>`:`<div class="empty"><h2>All boxes are checked</h2></div>`;
   }
-  $('body').innerHTML=h;
+  $('body').innerHTML=(q||cur&&innerWidth<900?'':lastH())+h;
 }
 function patch(b){ // while typing, change only what moved
   const e=$('body').querySelector(`[data-id="${b.id}"]`);
@@ -303,7 +365,7 @@ function patch(b){ // while typing, change only what moved
 let dm='d',useR=LS.get('sb.useR',false);
 const arr=(k,b=cur)=>k==='d'?(b[dm]??=[]):b[k];
 const F={m:['im'],w:['wk','wr','wp','wx'],a:['ia'],d:['id']};
-function open(b,focus){cur=b;edit=null;dm=b.a.length&&!b.m.length&&!b.w.length||b.tab==='a'?'da':'d';clearFields();$('app').classList.add('open');if(here()!=='box'){history.pushState(null,'','#box');trail.push('box')}if(page!=='shop'){page='shop';shell()}$('names').innerHTML=[...new Set(live().map(x=>x.n).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');fill();$('in').scrollTop=0;draw();ui();if(focus)$(focus).focus()}
+function open(b,focus){clearTimeout(up.h);flushLive(b.id);cur=b;edit=null;dm=b.a.length&&!b.m.length&&!b.w.length||b.tab==='a'?'da':'d';clearFields();$('app').classList.add('open');if(here()!=='box'){history.pushState(null,'','#box');trail.push('box')}if(page!=='shop'){page='shop';shell()}$('names').innerHTML=[...new Set(live().map(x=>x.n).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');fill();$('in').scrollTop=0;draw();ui();if(focus)$(focus).focus()}
 function clearFields(){for(const k in F){F[k].forEach(i=>$(i).value='');$('e'+k).textContent=''}$('perr').textContent='';$('wx').placeholder=''}
 function put(i,v){if(document.activeElement!==$(i))$(i).value=v??''}
 function fill(){
@@ -355,7 +417,7 @@ function add(k,quiet){ // returns false when what is typed cannot be used
   if(!quiet)$(F[k][0]).focus();return true;
 }
 function flush(){for(const k in F)if(!add(k,true)){if(k!=='d'&&cur.tab!==k){cur.tab=k;fill()}$(F[k][0]).focus();return false}return true}
-function close(){tickFor(cur);cur=null;edit=null;$('app').classList.remove('open');ui();draw()}
+function close(){tickFor(cur);flushLive();cur=null;edit=null;$('app').classList.remove('open');ui();draw()}
 const fresh=o=>open(blank({tab:cur?.tab??LS.get('sb.tab','m'),...o}),o?.p!=null&&!o.n?'n':o?.n?'p':'n');
 let undoF=null;
 function toast(t,fn){$('tt').textContent=t;undoF=fn;$('undo').hidden=!fn;$('toast').hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>$('toast').hidden=true,7000)}
@@ -419,7 +481,7 @@ $('ur').onchange=()=>{useR=$('ur').checked;LS.set('sb.useR',useR);if(!useR&&edit
 $('tm').onclick=()=>{if(!flush())return;cur.cm=!cur.cm;changed(true)};
 $('ta').onclick=()=>{if(!flush())return;cur.ca=!cur.ca;changed(true)};
 $('del').onclick=()=>{const b=cur;for(const k in F)F[k].forEach(i=>$(i).value='');if(!boxes.has(b.id))return leave();b.del=true;save(b);leave();toast('Box deleted',()=>{b.del=false;save(b);draw()})};
-$('undo').onclick=()=>{$('toast').hidden=true;undoF?.()};
+$('undo').onclick=()=>{$('toast').hidden=true;flushLive(cur?.id);track.undo=true;try{undoF?.()}finally{track.undo=false}};
 // ================= files, years, steps and the other pages =================
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const mon=d=>/^\d{4}-\d\d$/.test(d||'')?MON[+d.slice(5)-1]+' '+d.slice(0,4):d||'';
@@ -495,7 +557,7 @@ const discRows=()=>[...list('discx').rows.map(r=>[r.a||'Reduced invoice',null,nu
 const setD=(x=FI)=>boxes.get(pre(x)+'settings')||{id:pre(x)+'settings',k:'set',t:0,name:'',logo:'',...(x==='main'?{}:{f:x})};
 const files=()=>[{id:'main',n:setD('main').file||'Sange bezan'},...[...boxes.values()].filter(d=>d.k==='file'&&!d.del).sort((a,b)=>a.c-b.c)];
 const fname=()=>files().find(x=>x.id===FI)?.n||'Sange bezan';
-const years=()=>[...new Set([...boxes.values()].filter(d=>!d.del&&d.y&&inF(d)).map(d=>d.y))].sort((a,b)=>b-a);
+const years=()=>[...new Set([...boxes.values()].filter(d=>!d.del&&d.y&&d.k!=='log'&&inF(d)).map(d=>d.y))].sort((a,b)=>b-a);
 function pickYear(){const a=years();if(a.length&&!a.includes(Y))Y=a[0]}
 
 // ---- the steps of this year: order, own names, removed ones
@@ -541,13 +603,13 @@ function route(){
   if(box&&!cur)history.replaceState(null,'','#shop');
   const id=box&&cur?'box':p;if(trail.at(-2)===id)trail.pop();else if(trail.at(-1)!==id)trail.push(id);
   if(!isPriv(p))openP=false;
-  if(p!==page){lkPass=false;ed2=null;pend=[];gq='';calcO=false}
+  if(p!==page){flushLive(cur?.id);lkPass=false;ed2=null;pend=[];gq='';calcO=false}
   const moved=p!==page;page=p;if(moved)render.p='';render();if(moved||route.n===undefined)draftIn();route.n=1;const q=after;after=null;q?.();
 }
 const go=p=>{if(here()===p)route();else location.hash=p==='home'?'':p};
 const swap=p=>{history.replaceState(null,'','#'+p);trail.pop();route()};
 function up(t){ // use the real Back when it leads there, so the phone's Back key never loops
-  if(trail.at(-2)===t){const n=trail.length;history.back();setTimeout(()=>{if(trail.length===n&&here()!==t)swap(t)},400)}else swap(t);
+  if(trail.at(-2)===t){const n=trail.length;history.back();up.h=setTimeout(()=>{if(trail.length===n&&here()!==t)swap(t)},400)}else swap(t);
 }
 addEventListener('hashchange',route);
 addEventListener('popstate',()=>{if(here()!==(trail.at(-1)||''))route()});
@@ -563,7 +625,7 @@ function homeH(){
 // ---- 3. steps
 const tile=k=>{const r=stepD().rows.find(z=>z.i===k);return`<button class="go" data-go="${esc(k)}">${sIcon(k)}<span><bdi>${esc(sName(k))}</bdi>${!r?.n&&STEP[k]?`<small>${STEP[k][1]}</small>`:''}</span><i aria-hidden="true">›</i></button>`};
 function stepsH(){
-  return`<div class="scroll"><section class="hero slim"><h1>Year ${Y}</h1><div class="acts"><button data-go="profile">Shop profile</button><button data-a="edit">Edit steps</button></div></section><div class="wide"><h2>Steps</h2><div class="tiles">${shown().map(r=>tile(r.i)).join('')}</div><h2>After the steps</h2><div class="tiles aft">${AFTER.map(tile).join('')}</div><div class="acts pt"><button class="sec" data-exp="all">Download everything</button></div></div></div>`;
+  return`<div class="scroll"><section class="hero slim"><h1>Year ${Y}</h1><div class="acts"><button data-go="profile">Shop profile</button><button data-a="edit">Edit steps</button></div></section><div class="wide">${yearLastH()}<h2>Steps</h2><div class="tiles">${shown().map(r=>tile(r.i)).join('')}</div><h2>After the steps</h2><div class="tiles aft">${AFTER.map(tile).join('')}</div><div class="acts pt"><button class="sec" data-exp="all">Download everything</button></div></div></div>`;
 }
 function editH(){
   const rows=stepD().rows,on=rows.filter(r=>!r.h&&!AFTER.includes(r.i)),off=rows.filter(r=>r.h),nm=r=>`<input id="en_${esc(r.i)}" data-en="${esc(r.i)}" dir="auto" aria-label="Name of the step" autocomplete="off" value="${esc(sName(r.i))}">`;
@@ -589,6 +651,33 @@ function nextBox(){
   if(ck&&boxes.has(b.id)&&tickFor(b)){const d=list('count'),g=d.rows.find(r=>r.i===ck)?.g,n=d.rows.find(r=>r.g===g&&!r.x);if(n){fresh({n:n.a,ck:n.i,tab:g});return}toast('Everything on this list is ticked')}
   fresh();
 }
+// ---- the last changes on the page. Lines from before the diary show when they were added; the time is in their own number.
+const bornAt=i=>{const t=/^[0-9a-z]{9,}$/.test(i||'')?parseInt(i.slice(0,8),36):0;return t>17e11&&t<=Date.now()+6e4?t:0};
+const priv=k=>['final','share','people','decor','assets'].includes(k);
+const logKey=(p=page)=>p==='share'||p.startsWith('h-')?pre()+(p==='share'?Y:p.slice(2))+'-log-share':['people','decor','assets'].includes(p)?pre()+'all-log-'+p:pre()+Y+'-log-'+(TABS.includes(p)&&p!=='discounts'?'shop':p==='discounts'?'discx':p);
+function changes(p=page){
+  const D=p==='shop'?live():p==='godams'?godams():p.startsWith('x-')?[boxes.get(p.slice(2))]:BASE.includes(p)||p==='discounts'?[list(p==='discounts'?'discx':p)]:[];
+  const L=boxes.get(logKey(p)),out=L&&!L.del?L.rows.map(e=>({...e,p})):[],has=new Set(out.map(e=>e.r)),old=new Map(),many=out.filter(e=>!e.r);
+  for(const d of D)for(const r of d?(isBox(d)?[d]:d.rows||[]):[]){const at=isBox(d)?(d.c>17e11&&d.c<=Date.now()+6e4&&used(d)?d.c:0):bornAt(r.i),i=r.i||r.id;if(!at||has.has(i)||many.some(e=>Math.abs(e.at-at)<5e3))continue;const g=d.k==='godam'?d.id:undefined,k=(g||'')+Math.floor(at/2e3);old.has(k)||old.set(k,[]);old.get(k).push({at,w:'add',r:i,g,p,n:rowName(r),x:rowText(r,d)})}
+  for(const a of old.values())a.length>5?out.push({at:a[0].at,w:'add',g:a[0].g,p,n:a.length+' lines'}):out.push(...a);
+  return out.sort((a,b)=>b.at-a.at).slice(0,100);
+}
+// the newest of the whole year, to go on where you stopped. The pages behind the PIN are left out.
+const yearLast=()=>[...shown().map(r=>r.i),'discounts'].flatMap(k=>changes(k).slice(0,1)).sort((a,b)=>b.at-a.at)[0];
+const yearLastH=()=>{const e=yearLast();return e?`<button class="lastc wideq" data-a="lastgo" data-p="${esc(e.p)}"${e.g?` data-g1="${esc(e.g)}"`:''}>${ico(STEP.back[3])}<span><small>You stopped here: ${esc(sName(e.p))}, ${chG(e)}${agoT(e.at)}</small>${chT(e)}</span><i aria-hidden="true">›</i></button>`:''};
+const WT={add:'Added',chg:'Changed',del:'Removed',gadd:'New godam',gdel:'Godam deleted'};
+const agoT=t=>{const m=Math.floor((Date.now()-t)/6e4),h=new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});return m<1?'just now':m<60?m+' min ago':dayOf(t)===dayOf()?'today '+h:dayOf(t)===dayOf(Date.now()-864e5)?'yesterday '+h:new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' '+h};
+const chT=e=>`<b class="w${e.w}">${WT[e.w]}: <bdi>${esc(e.n)}</bdi></b>${e.x?`<span class="cx"><bdi>${esc(e.x)}</bdi></span>`:''}`;
+const chG=e=>{const g=e.g&&boxes.get(e.g);return g&&!e.w.startsWith('g')?esc(g.n)+', ':''};
+const lastH=()=>{const e=locked()?null:changes()[0];return e?`<button class="lastc" data-a="last">${ico(STEP.back[3])}<span><small>Last change, ${chG(e)}${agoT(e.at)}</small>${chT(e)}</span><i aria-hidden="true">›</i></button>`:''};
+function lastAsk(){
+  const d=$('dlg'),C=changes(),alive=e=>{if(page==='shop')return!!e.r&&!!boxes.get(e.r)&&!boxes.get(e.r).del;if(e.g)return!!boxes.get(e.g)&&!boxes.get(e.g).del&&(!e.r||boxes.get(e.g).rows.some(r=>r.i===e.r));return!!e.r&&!!lineEl(e.r)};
+  d.innerHTML=`<h2>Last changes</h2><p>The newest is on top. Tap one to go to it.</p><div class="cls chs">${C.map((e,n)=>`<button data-n="${n}"${alive(e)?'':' disabled'}><small>${chG(e)}${agoT(e.at)}${e.dv?', on the '+esc(e.dv):''}</small>${chT(e)}</button>`).join('')}</div><div class="acts"><button id="dno">Close</button></div>`;
+  $('dno').onclick=()=>d.close();d.showModal();
+  d.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const e=C[b.dataset.n];d.close();if(page==='shop'){if(cur&&!flush())return;return open(boxes.get(e.r),null)}
+    if(page==='godams'){god=e.g;ed2=null;pend=[];gq='';render.p='';render();draftIn()}const t=e.r&&lineEl(e.r);if(t){t.scrollIntoView({block:'center'});t.classList.add('hit')}});
+}
+const lineEl=i=>{const q=CSS.escape(i);return $('pg').querySelector(`tr[data-r="${q}"],.bk [data-r="${q}"],.fin[data-i="${q}"],.sh[data-s="${q}"],[data-go="p-${q}"],[data-a="dcdel"][data-i="${q}"]`)?.closest('tr,.bk,.fin,.sh,.pt1')};
 // ---- lists
 const monthSel=d=>{const y=+(d||'').slice(0,4)||Y,m=+(d||'').slice(5)||1;return`<label>Month<select id="r_m">${MON.map((n,i)=>`<option value="${i+1}"${i+1===m?' selected':''}>${n}</option>`).join('')}</select></label>${yearSel('r_y',y)}`};
 const yearSel=(id,y)=>`<label>Year<select id="${id}">${[...Array(12)].map((_,i)=>Y+2-i).concat(y<Y-9?[y]:[]).map(v=>`<option${v===y?' selected':''}>${v}</option>`).join('')}</select></label>`;
@@ -607,7 +696,7 @@ function rowsH(D,d){
   return rs.length?`<p class="note tip">Tap a line to change, rename or remove it.${page==='cash'?' You can keep every place, or only one total.':''}</p><table class="c${cols.length+1}"><thead><tr>${cols.map(c=>`<th class="b">${c[1]}</th>`).join('')}<th class="b">${D.v||'AED'}</th></tr></thead><tbody>${h}</tbody></table>`:`<div class="empty"><h2>${q?'Nothing found':'Nothing here yet'}</h2><p>${q?'Try another name.':'Type the first line above and press Add. The total adds up by itself.'}</p></div>`;
 }
 const searchH=n=>n>8||gq?`<div class="pad"><input id="gq" type="search" placeholder="Find by name" aria-label="Find by name" value="${esc(gq)}"></div>`:'';
-function listH(){const D=def(),d=ldoc();return head(sName(page),D.opt?null:vsum(d))+`<div class="scroll">${formH(D,d)}${D.m||page==='bank'?'':searchH(d.rows.length)}${page==='bank'?bankH(d):rowsH(D,d)}${D.up?`<div class="pad"><h2>Files</h2>${filesH(d.files,'doc','Upload a file')}</div>`:''}</div>`}
+function listH(){const D=def(),d=ldoc();return head(sName(page),D.opt?null:vsum(d))+`<div class="scroll">${lastH()}${formH(D,d)}${D.m||page==='bank'?'':searchH(d.rows.length)}${page==='bank'?bankH(d):rowsH(D,d)}${D.up?`<div class="pad"><h2>Files</h2>${filesH(d.files,'doc','Upload a file')}</div>`:''}</div>`}
 function bankH(d){
   return d.rows.length?d.rows.map(r=>`<section class="bk"><div><button class="nm t" data-r="${esc(r.i)}"><bdi>${esc(r.a)||'No name'}</bdi><small>Change name or balance</small></button><b>${f(r.v)}</b></div>${filesH(r.files,'bank:'+r.i,'Upload statement')}</section>`).join(''):`<div class="empty"><h2>Add your first bank</h2><p>Write the bank name and the closing balance, then press Add. After that you can upload its statement as PDF, Excel or a photo.</p></div>`;
 }
@@ -615,7 +704,7 @@ function tableH(){
   const tb=(H,R,c)=>`<table class="c${H.length}"><thead><tr>${H.map(h=>`<th class="${c}">${h}</th>`).join('')}</tr></thead><tbody>${R.map(r=>`<tr>${r.map((c,i)=>`<td>${i?c==null?'':f(c,3):`<bdi>${esc(c)}</bdi>`}</td>`).join('')}</tr>`).join('')}</tbody></table>`,x=tables(page)[0];
   if(page==='fabric')return tabsH()+head(x.t,x.v)+`<div class="scroll">${x.rows.length?tb(x.head,x.rows,'b'):'<div class="empty"><h2>Nothing here yet</h2><p>Your fabric boxes show here.</p></div>'}</div>`;
   const d=list('discx'),B=boxOff();
-  return tabsH()+head(x.t,x.v)+`<div class="scroll"><p class="note tip">This list is for information. The fabric discounts are already out of the box totals.</p>
+  return tabsH()+head(x.t,x.v)+`<div class="scroll">${lastH()}<p class="note tip">This list is for information. The fabric discounts are already out of the box totals.</p>
   <div class="side1 owe d1"><h2>1. Fabric discounts</h2><b>${f(sum(B.map(r=>r[3])))}</b></div>${B.length?tb(['Fabric','Metres','Price','AED'],B,'lt'):'<p class="note tip">What you take off in a box comes here by itself.</p>'}
   <div class="side1 owe"><h2>2. Other discounts</h2><b>${f(vsum(d))}</b></div><p class="note tip">Invoices you reduced, or any discount that is not from a box. You write these yourself.</p>${formH(LISTS.discx,d)}${d.rows.length?rowsH(LISTS.discx,d):''}</div>`;
 }
@@ -623,7 +712,7 @@ const gcur=()=>{const g=godams();return g.find(x=>x.id===god)||g[0]};
 function godH(){
   const g=gcur(),all=godams(),e=g&&ed2?g.rows.find(r=>r.i===ed2):null;if(!g)return head(sName('godams'),0)+`<div class="scroll"><div class="empty"><h2>Make your first godam</h2><p>Give it a name. Then type the rolls, or bring in your Excel or PDF file.</p><button class="pri" data-a="gnew">New godam</button></div></div>`;
   const v=num(gq),q=gq.toLowerCase(),rs=g.rows.filter(r=>!q||r.n.toLowerCase().includes(q)||r.p===v);
-  return head(sName('godams'),godT())+`<div class="tabsg">${all.map(x=>`<button data-g="${esc(x.id)}" aria-pressed="${x===g}"><bdi>${esc(x.n)}</bdi></button>`).join('')}<button data-a="gnew">New godam</button></div><div class="scroll">
+  return head(sName('godams'),godT())+`<div class="tabsg">${all.map(x=>`<button data-g="${esc(x.id)}" aria-pressed="${x===g}"><bdi>${esc(x.n)}</bdi></button>`).join('')}<button data-a="gnew">New godam</button></div><div class="scroll">${lastH()}
   <div class="pad"><h2><bdi>${esc(g.n)}</bdi>: ${f(gsum(g))}</h2><div class="acts"><button class="sec" data-a="gimp">Bring in Excel or PDF</button><button class="sec" data-a="gren">Rename</button><button class="del" data-a="gdel">Delete godam</button></div></div>
   <form class="form" id="gf"><label>Fabric name<input id="g_n" data-keep dir="auto" autocomplete="off" enterkeyhint="next" value="${esc(e?.n||'')}"></label><label>Price<input id="g_p" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${e?.p??''}"></label><fieldset class="rolls"><legend>Metres of each roll <b id="gtot"></b></legend>${[...Array(gn)].map((_,n)=>`<label><span>${n+1}</span><input id="g_r${n}" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="Roll ${n+1}" value="${pend[n]??''}"></label>`).join('')}</fieldset><div class="btns"><button class="pri">${e?'Save':'Add fabric'}</button><button type="button" class="sec" data-a="groll">More rolls</button>${e?'<button type="button" class="sec" data-a="gcan">Cancel</button><button type="button" class="rem" data-a="grem">Remove fabric</button>':''}</div><p class="err" id="gerr"></p></form>
   ${searchH(g.rows.length)}${rs.length?`<p class="note tip">Tap a fabric to change its rolls.</p><table class="c4"><thead><tr><th class="b">Fabric</th><th class="b rc">Rolls</th><th class="b">Price</th><th class="b">Metres</th><th class="b">AED</th></tr></thead><tbody>${rs.map(r=>`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}"><td><button class="nm"><bdi>${esc(r.n)}</bdi></button>${r.m.length>1?`<small class="rs">${runs(r.m,' rolls')}</small>`:''}</td><td class="rc">${r.m.length>1?runs(r.m,' rolls'):r.m.length?'1 roll':''}</td><td>${f(r.p||0,3)}</td><td>${f(gm(r))}</td><td>${f(gv(r))}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><p>${q?'Nothing found.':'No fabric in this godam yet.'}</p></div>`}</div>`;
@@ -639,7 +728,7 @@ function gsumUp(){const o=rollIn().map(i=>terms(i.value)?.m||[]).flat();if($('gt
 // ---- result first, the calculation behind it
 function finH(){
   const d=final(),T=fT(d),D=decT(),part=(k,t,v,c)=>`<div class="side1 ${c}"><h2>${t}</h2><b data-t="${k}">${f(v)}</b></div>${d[k].map(r=>`<div class="fin" data-l="${k}" data-i="${esc(r.i)}"><input id="fa_${esc(r.i)}" class="a" dir="auto" aria-label="Line name" value="${esc(r.a)}" autocomplete="off">${isAuto(r.s)?`<output class="v" data-auto="${r.s}">${f(lv(r))}</output>`:`<input id="fv_${esc(r.i)}" class="v" inputmode="decimal" aria-label="Amount for ${esc(r.a)}" value="${r.v==null?'':f(r.v)}" autocomplete="off">`}<button class="x" data-a="fdel" aria-label="Remove ${esc(r.a)}">×</button>${r.s?`<div class="src">${srcH(r)}</div>`:''}</div>`).join('')}<div class="pad"><button class="sec" data-a="fadd" data-k="${k}">Add a line</button></div>`;
-  return`<div class="scroll"><section class="hero"><h1><bdi>${esc(sName('final'))}</bdi> ${Y}</h1><p>AED</p><div class="res" data-t="r">${f(T.r)}</div><div class="two"><p>What we have<b data-t="have">${f(T.h)}</b></p><p>What we owe<b data-t="owe">${f(T.o)}</b></p></div><div class="ratio" aria-hidden="true">${ratio(T)}</div></section>
+  return`<div class="scroll"><section class="hero"><h1><bdi>${esc(sName('final'))}</bdi> ${Y}</h1><p>AED</p><div class="res" data-t="r">${f(T.r)}</div><div class="two"><p>What we have<b data-t="have">${f(T.h)}</b></p><p>What we owe<b data-t="owe">${f(T.o)}</b></p></div><div class="ratio" aria-hidden="true">${ratio(T)}</div></section>${lastH()}
   <div class="pad acts"><button class="pri" data-a="calc" aria-expanded="${calcO}">${calcO?'Hide the calculation':'Show the calculation'}</button><button class="sec" data-go="share">Share the profit</button><button class="sec" data-exp="final">Download</button></div>
   ${calcO?`<section class="dq"><h2><bdi>${esc(sName('decor'))}</bdi></h2><div class="add"><label>Take off this year (${Y})<input id="doff" inputmode="decimal" autocomplete="off" value="${D.now?f(D.now):''}"></label><div class="left">Left<b id="dleft">${f(D.l)}</b></div></div><p class="err" id="derr2"></p></section>${part('have','What we have',T.h,'')}${part('owe','What we owe',T.o,'owe')}<div class="end">What we have minus what we owe<strong data-t="r">${f(T.r)}</strong></div>`:''}</div>`;
 }
@@ -654,7 +743,7 @@ function setOff(v){
 function decLines(){const F=final(),D=decT();let ch=false;for(const[k,s,a,v]of[['have','decor:paid','Decor paid',D.p],['owe','decor:off','Decor taken off',D.o]])if(v&&!F[k].some(r=>r.s===s)){F[k].push({i:rid(),a,s,v:null});ch=true}if(ch)save(F);return ch}
 function decH(){
   const d=decor(),DY=years()[0]||new Date().getFullYear(),D=(()=>{const p=upTo(d.rows,DY),o=upTo(d.offs,DY);return{p,o,l:r2(p-o)}})(),tb=(k,a,t,none)=>`<section class="dc"><h2>${t}</h2>${a.length?`<table><tbody>${[...a].sort((x,y)=>x.y-y.y).map(r=>`<tr><td><bdi>${esc(r.a||(k==='offs'?'Taken off':'Paid'))}</bdi></td><td>${r.y}</td><td>${k==='offs'?'− ':''}${f(r.v)}</td><td><button class="x" data-a="dcdel" data-k="${k}" data-i="${esc(r.i)}" aria-label="Remove">×</button></td></tr>`).join('')}</tbody></table>`:`<p class="note">${none}</p>`}<form class="form dcf" data-k="${k}"><label>${k==='offs'?'Note':'What for'}<input id="d_a_${k}" data-keep dir="auto" autocomplete="off"></label>${yearSel('d_y_'+k,DY)}<label>Amount<input id="d_v_${k}" data-keep inputmode="decimal" autocomplete="off"></label><button class="pri">${k==='offs'?'Take off':'Add'}</button><p class="err" id="d_e_${k}"></p></form></section>`;
-  return head(sName('decor'),null)+`<div class="scroll"><div class="bal"><p>Paid<b>${f(D.p)}</b></p><i aria-hidden="true">−</i><p>Taken off<b>${f(D.o)}</b></p><i aria-hidden="true">=</i><p>Left in ${DY}<b>${f(D.l)}</b></p></div>${tb('rows',d.rows,'What we paid','Write what the shop paid for decor, for example 100,000.')}${tb('offs',d.offs||[],'What we took off each year','Nothing taken off yet. You can also do it on the Result page.')}</div>`;
+  return head(sName('decor'),null)+`<div class="scroll"><div class="bal"><p>Paid<b>${f(D.p)}</b></p><i aria-hidden="true">−</i><p>Taken off<b>${f(D.o)}</b></p><i aria-hidden="true">=</i><p>Left in ${DY}<b>${f(D.l)}</b></p></div>${lastH()}${tb('rows',d.rows,'What we paid','Write what the shop paid for decor, for example 100,000.')}${tb('offs',d.offs||[],'What we took off each year','Nothing taken off yet. You can also do it on the Result page.')}</div>`;
 }
 
 // ================= light, dark and colours: chosen per device =================
@@ -679,7 +768,7 @@ const vs=a=>r2(sum(a.map(r=>r.v)));
 const ava=n=>`<span class="av" aria-hidden="true">${esc([...(n||'?').trim()][0]||'?')}</span>`;
 function peopleH(){
   const P=people().rows,D=LISTS.people;
-  return head('Partners',null)+`<div class="scroll">${formH(D,people())}${P.length?`<p class="note tip">Tap a partner to change what they have and see every share they were given.</p><div class="pts">${P.map(p=>{const g=given(p.i);return`<button class="pt1" data-go="p-${esc(p.i)}">${ava(p.a)}<span><bdi>${esc(p.a)||'No name'}</bdi><small>${[p.v!=null?f(p.v)+'% share':'',p.cap!=null?'AED '+f(p.cap)+' in the shop':''].filter(Boolean).join(', ')||'Share not written yet'}</small></span><span class="gv"><small>Given</small><b>${f(vs(g))}</b></span><i aria-hidden="true">›</i></button>`}).join('')}</div>`:'<div class="empty"><h2>No partners yet</h2><p>Write a name above and press Add.</p></div>'}</div>`;
+  return head('Partners',null)+`<div class="scroll">${lastH()}${formH(D,people())}${P.length?`<p class="note tip">Tap a partner to change what they have and see every share they were given.</p><div class="pts">${P.map(p=>{const g=given(p.i);return`<button class="pt1" data-go="p-${esc(p.i)}">${ava(p.a)}<span><bdi>${esc(p.a)||'No name'}</bdi><small>${[p.v!=null?f(p.v)+'% share':'',p.cap!=null?'AED '+f(p.cap)+' in the shop':''].filter(Boolean).join(', ')||'Share not written yet'}</small></span><span class="gv"><small>Given</small><b>${f(vs(g))}</b></span><i aria-hidden="true">›</i></button>`}).join('')}</div>`:'<div class="empty"><h2>No partners yet</h2><p>Write a name above and press Add.</p></div>'}</div>`;
 }
 function partH(){
   const p=ptn();if(!p)return peopleH();
@@ -730,7 +819,7 @@ function shRows(y){ // every partner has a line, even before anything is typed
 const shBal=y=>{const p=profitOf(y)||0,s=vsum(shareD(y));return{p,s,l:r2(p-s)}};
 function shareH(){
   const y=pyear(),d=shareD(y),B=shBal(y),rs=shRows(y),P=people().rows,own1=years().includes(y);
-  return head((page==='share'?sName('share'):'Profit and shares')+' '+y,null)+`<div class="scroll"><div class="bal"><p>Profit<b id="sb_p">${f(B.p)}</b></p><i aria-hidden="true">−</i><p>Shared<b id="sb_s">${f(B.s)}</b></p><i aria-hidden="true">=</i><p>Left<b id="sb_l">${f(B.l)}</b></p></div>
+  return head((page==='share'?sName('share'):'Profit and shares')+' '+y,null)+`<div class="scroll"><div class="bal"><p>Profit<b id="sb_p">${f(B.p)}</b></p><i aria-hidden="true">−</i><p>Shared<b id="sb_s">${f(B.s)}</b></p><i aria-hidden="true">=</i><p>Left<b id="sb_l">${f(B.l)}</b></p></div>${lastH()}
   <div class="pad pf"><label>Profit of ${y}<input id="sprofit" inputmode="decimal" autocomplete="off" value="${d.profit==null?'':f(d.profit)}" placeholder="${own1?f(resultOf(y)):''}"></label><p class="note">${own1?'Empty means the result of the year. Write another amount if you share less or more.':'Write the profit of this year.'}</p><p class="err" id="sperr"></p>
   <div class="acts">${P.length>1&&B.p>0?`<button class="sec" data-a="split">${P.every(p=>p.v>0)?'Split by each share':'Split equally'}</button>`:''}<button class="sec" data-a="spay">Add another payment</button>${P.length?'':'<button class="pri" data-go="people">Add your partners</button>'}${page!=='share'&&!own1?`<button class="del" data-a="pastdel">Delete ${y}</button>`:''}</div></div>
   <div class="shs">${rs.map(r=>{const p=P.find(p=>p.i===r.w);return payH(y,r,`<div class="shh">${p?`<h2><bdi>${esc(p.a)}</bdi>${p.v?`<small>${f(p.v)}%</small>`:''}</h2>`:`<label>Name<input id="sn_${esc(r.i)}" data-sf="n" dir="auto" autocomplete="off" value="${esc(r.n||'')}"></label>`}${p?`<button data-go="p-${esc(p.i)}" class="lnk">Open</button>`:''}${r.virt?'':`<button class="x" data-a="srem" aria-label="Remove this payment">×</button>`}</div>`)}).join('')}</div></div>`;
@@ -782,7 +871,7 @@ $('app').addEventListener('click',e=>{
     const map={};cs.forEach((c,n)=>{const d={...c,id:rid()+n,c:Date.now()+n,t:0,y:Y,rows:[],files:[]};map['x-'+c.id]='x-'+d.id;map['c-'+c.id]='c-'+d.id;save(d)});
     save({...get(Y+'-steps',{k:'steps'}),rows:(old?.rows||[]).map(r=>({...r,i:map[r.i]||r.i}))});
     if(F0){const c=k=>F0[k].map(l=>({...l,i:rid(),s:l.s?map[l.s]||(isAuto(l.s)?l.s:l.s.split(':')[0]===l.s?l.s:null):null,v:null}));save({...final(),have:c('have'),owe:c('owe')})}go('steps')},'Make');
-  if(a==='ydel')ask('Delete the year '+Y+'?','','All its steps and numbers will go. You can undo it right after.',()=>{const D=[...boxes.values()].filter(d=>(d.y===Y||d.k==='share'&&d.sy===Y)&&inF(d)&&!d.del),y0=Y;D.forEach(d=>{d.del=true;save(d)});pickYear();trail.length=1;swap('home');toast('Year '+y0+' deleted',()=>{D.forEach(d=>{d.del=false;save(d)});render()})},'Delete');
+  if(a==='ydel')ask('Delete the year '+Y+'?','','All its steps and numbers will go. You can undo it right after.',()=>{const D=[...boxes.values()].filter(d=>(d.y===Y||d.k==='share'&&d.sy===Y)&&inF(d)&&!d.del),y0=Y;flushLive();quietly(()=>D.forEach(d=>{d.del=true;save(d)}));pickYear();trail.length=1;swap('home');toast('Year '+y0+' deleted',()=>{quietly(()=>D.forEach(d=>{d.del=false;save(d)}));render()})},'Delete');
   // steps
   if(a==='page')ask('Add a step','Name of the step','',v=>{if(!v)return'Type a name.';const d={id:rid(),k:'custom',c:Date.now(),t:0,y:Y,n:v,rows:[],...own()};save(d);const S=stepD();save(S);render();toast('Step added',()=>{d.del=true;save(d);render()})},'Add');
   if(a==='fa'||a==='en')stepsSave(d=>d.rows.forEach(z=>{if(STEP[z.i])z.n=a==='fa'?STEP[z.i][2]:null}));
@@ -802,6 +891,9 @@ $('app').addEventListener('click',e=>{
   if(a==='logo'){$('file').accept='image/*';$('file').onchange=()=>logo($('file').files[0]);$('file').value='';$('file').click()}
   if(a==='bk')withPin(backupAsk);
   if(['bone','bver','bday','bloc'].includes(a))backDo(a,A);
+  if(a==='last')return lastAsk();
+  if(a==='lastgo'){if(A.dataset.g1)god=A.dataset.g1;return go(A.dataset.p)}
+  if(a==='sbar')return savedAsk();
   if(a==='clash')withPin(clashAsk);
   if(a==='aout')signOut('local');
   if(a==='aall')signOut('global');
@@ -1040,10 +1132,12 @@ const bkH=()=>hasData()&&online&&Date.now()-bkAt()>OLD?`<button class="go big" d
 const bkey=async(pw,salt)=>crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:6e5},await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 const MAGIC='SANGEBEZAN1\n'; // then 16 bytes salt, 12 bytes iv, and the closed data
 function backupAsk(){
-  const d=$('dlg');d.innerHTML=`<form id="bkf"><h2>Save a backup</h2><p>The file opens only with the password of your account that you have today. Keep it on a USB stick or another computer.</p><label>Your password<input id="bkw" type="password" autocomplete="current-password" required></label><p class="err" id="bke" role="alert"></p><div class="acts"><button type="button" id="dno">Cancel</button><button class="pri">Save the file</button></div></form>`;
+  const d=$('dlg');d.innerHTML=`<form id="bkf"><h2>Save a backup</h2><p>The file opens only with the password of your account that you have today. Keep it on a USB stick or another computer.</p><label>Your password<input id="bkw" type="password" autocomplete="current-password" required></label><label id="bk2" hidden>The same password again<input id="bkw2" type="password" autocomplete="off"></label><p class="err" id="bke" role="alert"></p><div class="acts"><button type="button" id="dno">Cancel</button><button class="pri">Save the file</button></div></form>`;
   $('dno').onclick=()=>d.close();if(!d.open)d.showModal();
   $('bkf').onsubmit=async e=>{e.preventDefault();const b=e.submitter||d.querySelector('.pri'),pw=$('bkw').value;b.disabled=true;$('bke').textContent='';
-    const bad=await passCheck(pw);if(bad){$('bke').textContent=bad;b.disabled=false;return}
+    const no=t=>{$('bke').textContent=t;b.disabled=false};
+    if(!$('bk2').hidden){if(pw.length<6||pw!==$('bkw2').value)return no('The two passwords are not the same.')}
+    else{const bad=await passCheck(pw);if(bad===NONET){$('bk2').hidden=false;$('bkw2').focus();return no('No internet, so the password cannot be checked. Type it again. The file opens only with exactly this password.')}if(bad)return no(bad)}
     b.textContent='Making it…';try{const miss=await backup(pw);d.close();if(page==='home')render();toast(miss?miss+(miss===1?' photo or file is':' photos or files are')+' not in the backup. Try again with internet.':'Backup saved in your downloads')}catch{if($('bke'))$('bke').textContent='The backup could not be saved. Try again.';b.disabled=false;b.textContent='Save the file'}};
 }
 async function backup(pw){
@@ -1064,7 +1158,9 @@ async function readBackup(file){
     $('bkf').onsubmit=async e=>{e.preventDefault();try{out=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(a+16,a+28)},await bkey($('bkw').value,buf.slice(a,a+16)),buf.slice(a+28))));d.close()}catch{$('bke').textContent='This password does not open the file.'}}});
 }
 // put a set of pages in place of the ones that are there now. The ones there now stay as an earlier version online.
-function putAll(L){
+const quietly=fn=>{track.off=true;try{fn()}finally{track.off=false}}; // a whole year or a restore is not a hundred small changes
+const putAll=L=>quietly(()=>putAll1(L));
+function putAll1(L){
   const ids=new Set(L.map(d=>d.id));for(const b of[...boxes.values()])if(!ids.has(b.id)&&!b.del&&!KEEP.includes(b.id)){b.del=true;save(b)}
   for(const d of L){if(KEEP.includes(d.id))continue;const x=copy(d),n=boxes.get(d.id);delete x.nb;x.t=n?.t||0;const p=copy(x),q=copy(n||{});delete p.t;delete q.t;if(!n||!eq(p,q))save(x)}
   pickYear();
@@ -1126,9 +1222,9 @@ const versH=()=>vers.length?vers.map(v=>`<div class="bkl"><span><bdi>${esc(docNa
 const noNet=()=>toast('This needs the internet. The daily copies on this device work without it.');
 async function backDo(a,A){
   const d=$('dlg');
-  if(a==='bone'){const g=goneL().find(g=>g.t===+A.dataset.t);if(!g)return;for(const x of g.a){x.del=false;save(x)}pickYear();render();return toast('It is back',()=>{for(const x of g.a){x.del=true;save(x)}render()})}
+  if(a==='bone'){const g=goneL().find(g=>g.t===+A.dataset.t);if(!g)return;quietly(()=>{for(const x of g.a){x.del=false;save(x)}});pickYear();render();return toast('It is back',()=>{quietly(()=>{for(const x of g.a){x.del=true;save(x)}});render()})}
   if(a==='bver'&&!A.dataset.id){
-    A.disabled=true;const seen=new Map();try{for(let i=0;i<3;i++){const{data,error}=await SB.c.from('docs_old').select('id,changed_at').order('changed_at',{ascending:false}).range(i*1000,i*1000+999);if(error)throw error;for(const v of data)if(!seen.has(v.id)&&!NOTB.includes(v.id))seen.set(v.id,v);if(data.length<1000)break}}catch{A.disabled=false;return noNet()}
+    A.disabled=true;const seen=new Map();try{for(let i=0;i<3;i++){const{data,error}=await SB.c.from('docs_old').select('id,changed_at').order('changed_at',{ascending:false}).range(i*1000,i*1000+999);if(error)throw error;for(const v of data)if(!seen.has(v.id)&&!NOTB.includes(v.id)&&!/-log-/.test(v.id))seen.set(v.id,v);if(data.length<1000)break}}catch{A.disabled=false;return noNet()}
     vers=[...seen.values()].slice(0,100);if(page==='back')render();return;
   }
   if(a==='bver'){
@@ -1137,7 +1233,7 @@ async function backDo(a,A){
     $('dno').onclick=()=>d.close();d.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const old=copy(boxes.get(id)),put=o=>{const x=copy(o);delete x.nb;x.t=boxes.get(id)?.t||0;save(x);pickYear();render()};put(data[b.dataset.v].data);d.close();toast('It is back as it was',()=>put(old))});d.showModal();return;
   }
   const sure=(L,t)=>{
-    L=L.filter(x=>!KEEP.includes(x.id));const live1=L.filter(x=>!x.del),now=nowAll().filter(x=>!x.del),M=new Map(L.map(x=>[x.id,x])),N=new Map(now.map(x=>[x.id,x])),ys=[...new Set(live1.map(x=>x.y).filter(Boolean))].sort();
+    L=L.filter(x=>!KEEP.includes(x.id));const live1=L.filter(x=>!x.del&&x.k!=='log'),now=nowAll().filter(x=>!x.del&&x.k!=='log'),M=new Map(L.map(x=>[x.id,x])),N=new Map(now.map(x=>[x.id,x])),ys=[...new Set(live1.map(x=>x.y).filter(Boolean))].sort();
     if(!live1.length)return $('bderr').textContent='Nothing was saved in the app at that moment.';
     const gone=now.filter(x=>!M.has(x.id)||M.get(x.id).del).length,ch=live1.filter(x=>{const n=N.get(x.id);if(!n)return true;const p=copy(x),q=copy(n);delete p.t;delete q.t;return!eq(p,q)}).length;
     ask('Go back to '+when(t)+'?','',`That moment had ${live1.length} pages and boxes${ys.length?' in '+ys.join(', '):''}. ${ch} would change back, and ${gone} that you made after it would be deleted. You can undo this right after, or here later.`,()=>{const old=nowAll();putAll(L);go('home');render();toast('Everything is as it was on '+when(t),()=>{putAll(old);render()})},'Go back');
@@ -1155,7 +1251,7 @@ async function backDo(a,A){
 
 addEventListener('online',()=>{wait=4000;sync()});
 let awayAt=0;
-document.addEventListener('visibilitychange',()=>{ui();if(document.hidden)awayAt=Date.now();else if(awayAt&&Date.now()-awayAt>AWAY){if(SB.newer&&!dirty.size&&!pending().length&&!cur)return location.reload();lockApp()}if(document.hidden){if(dirty.size)sync()}else sync()});
+document.addEventListener('visibilitychange',()=>{ui();if(document.hidden)flushLive();if(document.hidden)awayAt=Date.now();else if(awayAt&&Date.now()-awayAt>AWAY){if(SB.newer&&!dirty.size&&!pending().length&&!cur)return location.reload();lockApp()}if(document.hidden){if(dirty.size)sync()}else sync()});
 navigator.storage?.persist?.().catch(()=>{});
 
 // show the app first; whatever was half typed is put back after that
