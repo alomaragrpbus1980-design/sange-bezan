@@ -1,0 +1,1 @@
+{const e=document.getElementById('splash');let seen=0;try{seen=sessionStorage.getItem('sb.sp');sessionStorage.setItem('sb.sp',1)}catch{}const out=()=>{e.classList.add('out');setTimeout(()=>e.remove(),350)};if(seen||matchMedia('(prefers-reduced-motion:reduce)').matches)e.remove();else{setTimeout(out,1900);e.onclick=out}}

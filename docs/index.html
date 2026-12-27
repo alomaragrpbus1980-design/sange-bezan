@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' https://*.supabase.co; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1c3aa9">
+<title>Sange bezan</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="theme.js"></script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="splash"><div><svg class="lg" viewBox="0 0 120 120" aria-hidden="true"><path class="post" d="M60 20v82M42 102h36"/><circle class="knob" cx="60" cy="22" r="5"/><g class="beam"><path class="bm" d="M22 34h76"/><g class="pl"><path d="M22 34L4 76M22 34l18 42M2 76h40c-2 9-10 13-20 13S4 85 2 76z"/><circle cx="22" cy="65" r="9.5" class="roll"/><path class="spin" d="M22 65a2.5 2.5 0 0 1 2.500 2.500 5 5 0 0 1-7.500-2.500 5.500 5.500 0 0 1 10-2.500"/></g><g class="pr2"><path d="M98 34L80 76M98 34l18 42M78 76h40c-2 9-10 13-20 13s-18-4-20-13z"/><path class="wt" d="M90 74l2.500-13h11l2.500 13z"/><circle cx="98" cy="57.500" r="2.800"/></g></g></svg><strong>Sange bezan</strong></div></div>
+<section id="auth" hidden><header class="hero ph"><svg class="fold" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path fill="#fff" opacity=".07" d="M120 0C170 60 110 130 190 200H260C190 130 240 60 200 0z"/><path fill="#000" opacity=".14" d="M200 0C240 60 190 130 260 200H300C240 130 290 60 250 0z"/><path fill="#fff" opacity=".12" d="M250 0C290 60 240 130 300 200H350C300 130 340 70 310 0z"/><path fill="#000" opacity=".16" d="M310 0C340 70 300 130 350 200H380C340 130 380 60 350 0z"/><path fill="#fff" opacity=".09" d="M350 0C380 60 340 130 380 200H400V0z"/></svg><svg class="lg" viewBox="0 0 120 120" aria-hidden="true"><path class="post" d="M60 20v82M42 102h36"/><circle class="knob" cx="60" cy="22" r="5"/><g class="beam"><path class="bm" d="M22 34h76"/><g class="pl"><path d="M22 34L4 76M22 34l18 42M2 76h40c-2 9-10 13-20 13S4 85 2 76z"/><circle cx="22" cy="65" r="9.5" class="roll"/><path class="spin" d="M22 65a2.5 2.5 0 0 1 2.500 2.500 5 5 0 0 1-7.500-2.500 5.500 5.500 0 0 1 10-2.500"/></g><g class="pr2"><path d="M98 34L80 76M98 34l18 42M78 76h40c-2 9-10 13-20 13s-18-4-20-13z"/><path class="wt" d="M90 74l2.500-13h11l2.500 13z"/><circle cx="98" cy="57.500" r="2.800"/></g></g></svg><div><h1>Sange bezan</h1><p>Year-end shop calculation</p></div></header>
+<div class="abox"><p class="err" id="amsg" role="alert"></p>
+<form id="fin" data-view="in" hidden><h2>Sign in</h2><label>Email<input id="l_e" type="email" autocomplete="username" required></label><label for="l_p">Password</label><span class="pwl"><input id="l_p" type="password" autocomplete="current-password" required><button type="button" data-eye="l_p">Show</button></span><p></p><button class="pri">Sign in</button><button type="button" class="lnk" id="toforgot">I forgot my password</button></form>
+<form id="fforgot" data-view="forgot" hidden><h2>New password</h2><label>Your email<input id="f_e" type="email" autocomplete="username" required></label><button class="pri">Send me a link</button><button type="button" class="lnk" id="tologin">Back to sign in</button></form>
+<form id="fnew" data-view="new" hidden><h2>Choose a new password</h2><label for="n_p">New password, at least 12 letters and numbers</label><span class="pwl"><input id="n_p" type="password" autocomplete="new-password" required><button type="button" data-eye="n_p">Show</button></span><p></p><button class="pri">Save and open</button></form>
+<div class="sleep" id="asleep" hidden><h2>The online service is asleep</h2><p>Your numbers are safe. The free online service stops when nobody uses it for about a week.</p><p>Open <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a>, choose your project and press Restore. After a few minutes, open this page again.</p></div>
+<div data-view="off" hidden><h2>Not connected yet</h2><p>The online account is not set up. The numbers in your file version are safe there.</p></div></div></section>
+<div class="app" id="app" hidden>
+<nav class="side" id="side" aria-label="Steps"></nav>
+<main class="list">
+  <div class="back"><button data-a="up" id="up"></button><span class="state" id="st2"></span><button class="lkb" data-look aria-label="Colour, light and dark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.600-2.200-.5-1.500.4-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10M7.500 12.500v.01M9.500 8v.01M14.500 8v.01"/></svg></button></div>
+  <div id="pg"></div>
+  <div id="shop">
+  <div id="stabs"></div>
+  <header class="top">
+    <div class="sum"><h1><bdi id="sh1">Shop fabric</bdi><strong><small>AED</small> <span id="gt">0</span></strong></h1><div class="state"><div id="cnt"></div><div id="st" role="status" hidden></div></div></div>
+    <div class="find"><input id="q" type="search" placeholder="Find by price or name" aria-label="Find a box by price or name" autocomplete="off"><button class="pri" id="new">New box</button></div>
+    <div class="row"><button data-v="all">All</button><button data-v="todo">Not checked</button><button data-exp="shop">Download</button>
+      <select id="sort" aria-label="Order of boxes"><option value="new">Newest</option><option value="price">Price</option><option value="name">Name</option></select></div>
+  </header>
+  <div class="scroll" id="body"></div>
+  </div>
+</main>
+<section class="ed" aria-label="Box">
+  <p class="idle">Tap a box to open it, or press New box.</p>
+  <div class="bar"><button id="done">Done</button><button class="pri" id="next">Next box</button></div>
+  <div class="in" id="in">
+    <div class="np"><label>Fabric name<input id="n" dir="auto" list="names" autocomplete="off" enterkeyhint="next"></label><label>Price<input id="p" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label></div>
+    <datalist id="names"></datalist>
+    <p class="err" id="perr"></p>
+    <div class="hint" id="same" hidden></div>
+    <div class="calc" id="calc"></div>
+    <div class="tabs" id="tabs"><button data-t="m">Metres</button><button data-t="w">Kg</button><button data-t="a">Whole amount</button></div>
+    <div id="pm"><div class="add"><label>Metres<input id="im" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="m" hidden>Remove</button><button class="pri" data-add="m">Add</button></div></div><p class="err" id="em"></p><div class="chips" id="cm"></div></div>
+    <div id="pw">
+      <div class="sang"><label>Sang metres<input id="sm" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label><span>=</span><label>Sang kg<input id="sk" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label></div>
+      <div class="k3"><label>Kg on scale<input id="wk" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label><label class="ro">Rolls<input id="wr" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><label class="ro">Patti<input id="wp" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label></div>
+      <div class="add"><label class="ro">Kg of fabric (change it if you want)<input id="wx" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="w" hidden>Remove</button><button class="pri" data-add="w">Add</button></div></div>
+      <p class="err" id="ew"></p><div class="chips long" id="cw"></div><p class="note" id="wn"></p>
+      <label class="opt"><input type="checkbox" id="ur">Take off empty rolls and patti</label>
+      <details class="ro"><summary>Weight of an empty roll and patti</summary><div class="np"><label>1 roll, kg<input id="rw" inputmode="decimal" autocomplete="off"></label><label>1 patti, kg<input id="pwt" inputmode="decimal" autocomplete="off"></label></div><p class="note">A change here is used for the next weighings you add. Old ones stay the same.</p></details>
+    </div>
+    <div id="pa"><div class="add"><label>Amount in AED, without metres<input id="ia" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="a" hidden>Remove</button><button class="pri" data-add="a">Add</button></div></div><p class="err" id="ea"></p><div class="chips" id="ca"></div></div>
+    <div class="disc"><div class="tabs" id="dtabs"><button data-dm2="d">From metres</button><button data-dm2="dk">From kg</button><button data-dm2="da">From amount</button></div><div class="add"><label>Discount to take off<input id="id" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="d" hidden>Remove</button><button class="pri" data-add="d">Take off</button></div></div><p class="err" id="ed"></p><div class="chips red" id="cd"></div></div>
+    <div class="ticks"><button id="tm">Metres checked</button><button id="ta">Amount right</button></div>
+    <p class="note">On a keyboard, press Enter on an empty line to go to the next box.</p>
+    <p class="note">If you change a number later, both ticks come off so you can check again.</p>
+    <button class="del" id="del">Delete this box</button>
+  </div>
+</section>
+</div>
+<dialog id="dlg"></dialog><input type="file" id="file" hidden>
+<div class="toast" id="toast" role="status" hidden><span id="tt"></span><button id="undo">Undo</button></div>
+<script src="splash.js"></script>
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>

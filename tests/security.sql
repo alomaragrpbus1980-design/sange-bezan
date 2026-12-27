@@ -1,0 +1,33 @@
+-- Run after the migration, with two accounts in auth.users. Everything is rolled back.
+begin;
+select id as a from auth.users order by id limit 1 \gset
+select id as b from auth.users order by id offset 1 limit 1 \gset
+create function pg_temp.fails(q text) returns text language plpgsql as $$ declare n bigint; begin execute q; get diagnostics n = row_count; return case when n = 0 then 'blocked' else 'ALLOWED' end; exception when others then return 'blocked'; end $$;
+create function pg_temp.sees(q text) returns bigint language plpgsql as $$ declare n bigint; begin execute q into n; return n; end $$;
+grant execute on all functions in schema pg_temp to anon, authenticated;
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'a', 'role', 'authenticated')::text, true) \g /dev/null
+insert into public.docs (id, data) values ('t-cash', '{"v":1}');
+insert into storage.objects (bucket_id, name) values ('files', :'a' || '/one');
+select 'own row, version 1' as test, case when rev = 1 and user_id::text = :'a' then 'ok' else 'FAIL' end from public.docs where id = 't-cash';
+update public.docs set data = '{"v":2}' where id = 't-cash';
+select 'version goes up' as test, case when rev = 2 then 'ok' else 'FAIL' end from public.docs where id = 't-cash';
+select 'choose the owner' as test, pg_temp.fails(format('insert into public.docs(user_id,id,data) values (%L,''x'',''{}'')', :'b'));
+select 'give a row away' as test, pg_temp.fails(format('update public.docs set user_id=%L', :'b'));
+select 'fake the version' as test, pg_temp.fails('update public.docs set rev=99');
+select 'delete rows' as test, pg_temp.fails('delete from public.docs');
+select 'empty the table' as test, pg_temp.fails('truncate public.docs');
+select 'too big' as test, pg_temp.fails($q$insert into public.docs(id,data) values ('big', jsonb_build_object('x', repeat('a',1000001)))$q$);
+select 'put a file in another folder' as test, pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''files'',%L)', :'b' || '/x'));
+select 'put a file outside a folder' as test, pg_temp.fails('insert into storage.objects(bucket_id,name) values (''files'',''x'')');
+select set_config('request.jwt.claims', json_build_object('sub', :'b', 'role', 'authenticated')::text, true) \g /dev/null
+select 'other account sees rows' as test, case when pg_temp.sees('select count(*) from public.docs where id = ''t-cash''') = 0 then 'blocked' else 'ALLOWED' end;
+select 'other account changes rows' as test, pg_temp.fails('update public.docs set data=''{}'' where id = ''t-cash''');
+select 'other account sees files' as test, case when pg_temp.sees(format('select count(*) from storage.objects where name = %L', :'a' || '/one')) = 0 then 'blocked' else 'ALLOWED' end;
+select 'other account removes files' as test, pg_temp.fails(format('delete from storage.objects where name = %L', :'a' || '/one'));
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true) \g /dev/null
+select 'no login reads rows' as test, pg_temp.fails('select 1 from public.docs');
+select 'no login adds rows' as test, pg_temp.fails('insert into public.docs(id,data) values (''z'',''{}'')');
+select 'no login sees files' as test, case when pg_temp.sees('select count(*) from storage.objects where bucket_id = ''files''') = 0 then 'blocked' else 'ALLOWED' end;
+rollback;
