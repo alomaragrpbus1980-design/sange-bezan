@@ -1144,10 +1144,12 @@ function tables(k){
 }
 let xk='';
 function exportAsk(k){xk=k;
-  const T=tables(k).filter(x=>x.rows.length),d=$('dlg'),name=k==='all'?'Everything':k==='shop'?'Fabric list':sName(k);
+  let T=tables(k).filter(x=>x.rows.length),name=k==='all'?'Everything':k==='shop'?'Fabric list':sName(k);const d=$('dlg'),both=T,two=k==='count'&&T.length>1;if(k==='count'&&T.length===1)name+=', '+T[0].t.toLowerCase();
   if(!T.length)return toast('There is nothing to download here yet.');
-  d.innerHTML=`<h2>Download: <bdi>${esc(name)}</bdi></h2><p>${setD().logo?'Your logo is on the file.':'You can add your logo on the Shop profile page.'}</p><p class="err" id="derr"></p><div class="acts"><button id="dno">Cancel</button><button class="sec" id="dx">Excel</button><button class="pri" id="dp">PDF</button></div>`;
+  d.innerHTML=`<h2>Download: <bdi>${esc(name)}</bdi></h2>${two?`<div class="tabs three">${[['0','To measure'],['1','To weigh'],['','Both']].map(([n,t])=>`<button data-w="${n}">${t}</button>`).join('')}</div>`:''}<p>${setD().logo?'Your logo is on the file.':'You can add your logo on the Shop profile page.'}</p><p class="err" id="derr"></p><div class="acts"><button id="dno">Cancel</button><button class="sec" id="dx">Excel</button><button class="pri" id="dp">PDF</button></div>`;
   $('dno').onclick=()=>d.close();
+  const pick=n=>{T=n===''?both:[both[n]];name='Checklist'+(n===''?'':', '+T[0].t.toLowerCase());d.querySelectorAll('[data-w]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===n))};
+  if(two){d.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>pick(b.dataset.w));pick(cg==='m'?'0':'1')} // the list that is open comes first
   const run=(b,mk,ext)=>async()=>{const o=b.textContent;b.textContent='Making it…';b.disabled=true;$('derr').textContent='';
     try{await give(`Sange bezan ${isP(k)?'':Y+' '}${name}.${ext}`.replace(/[\\/:*?"<>|]/g,' '),await mk(T));d.close()}
     catch(e){$('derr').textContent=e.code==='declined'?'Not saved.':e.message==='net'?'Could not load the file maker. Check your internet and try again.':'The file could not be saved here. Open the page in a browser and try again.'}

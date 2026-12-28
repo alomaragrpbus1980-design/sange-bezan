@@ -253,3 +253,4 @@ dialog{border:1px solid var(--thin);border-radius:18px;padding:20px;box-shadow:0
 #pw .add{position:static}#h_cw{margin-top:6px}
 .ords{border-top:1px solid var(--thin);margin-top:10px}.ord{display:flex;align-items:center;gap:6px;min-height:56px;border-bottom:1px solid var(--thin);background:var(--bg)}.ord input{flex:1 1 0;min-height:44px}.ord button{flex:none;min-width:44px;min-height:48px;padding:0}.grip{touch-action:none;cursor:grab;color:var(--soft);display:grid;place-items:center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.ord .no{font-weight:700;color:var(--pen);border-radius:8px}.ord .no:hover{background:var(--tint)}.ord.up{position:relative;z-index:5;box-shadow:0 6px 20px #0004;border-radius:8px}.ord.up .grip{cursor:grabbing;color:var(--pen)}
 .cbar{margin:14px 0 10px;padding:0}
+.tabs.three{grid-template-columns:1fr 1fr 1fr;margin:4px 0 14px}
