@@ -23,6 +23,7 @@ After changing any file in `docs`, also change the version in the first lines of
 - Each row and each file belongs to one account. The database checks this itself (row level security), so changing the page does not help anybody.
 - Without a login nothing can be read. With a login only the own rows can be read, added or changed.
 - Two devices changing different lines: both stay. The same field: the newer one stays, and the first page shows both to choose from.
+- Devices that are open call each other through Supabase Realtime when something is new. The call holds no shop data. Without it they ask every 6 seconds.
 - `tests/security.sql` checks the rules. Everything it does is rolled back.
 - The PIN locks the result, the Shop profile and the opened app on a device. It is a screen lock: only a slow hash is kept, five wrong tries ask for the password, and a new device always needs the password.
 - One account can hold about 30 MB of pages and 150 MB of files, so one person cannot fill the free space.

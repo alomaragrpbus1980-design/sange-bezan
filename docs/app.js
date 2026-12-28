@@ -120,7 +120,7 @@ function persist(b){if(b)kept(b.id,LS.set('sb.d.'+b.id,b));status()}
 function save(b){
   b.t=Math.max(Date.now(),(b.t||0)+1);boxes.set(b.id,b);track(b);
   const mark=dirty.has(b.id)&&!noRoom.has(b.id)||LS.set('sb.b.'+b.id,base.get(b.id)??null);dirty.add(b.id); // the mark first: a page without it would never go online
-  persist(b);if(!mark){noRoom.add(b.id);status()}jot(b.id);clearTimeout(save.h);save.h=setTimeout(sync,500);
+  persist(b);if(!mark){noRoom.add(b.id);status()}jot(b.id);clearTimeout(save.h);save.h=setTimeout(sync,250);
 }
 const settled=(id,json,r)=>{base.set(id,json);rev.set(id,r);LS.set('sb.r.'+id,r)};
 const clean1=id=>{dirty.delete(id);LS.del('sb.b.'+id);jot(id)};
@@ -178,19 +178,23 @@ async function pull(){
   const all1=Date.now()-LS.get('sb.full',0)>864e5; // once a day everything is compared, not only what is new
   let from=all1?null:LS.get('sb.cur',null),ch=false,last=from;const lap=from&&new Date(Date.parse(from)-12e4).toISOString();
   for(let a=0;;a+=500){
-    let q=T().select('id,data,rev,updated_at').order('updated_at').order('id').range(a,a+499);if(lap)q=q.gte('updated_at',lap);q=q.retry(false);
+    let q=T().select(lap?'id,rev,updated_at':'id,data,rev,updated_at').order('updated_at').order('id').range(a,a+499);if(lap)q=q.gte('updated_at',lap);q=q.retry(false);
     const{data,error}=await q;if(error)throw error;
-    for(const d of data){ch=arrive(d.id,d.data,d.rev)||ch;last=d.updated_at}
+    if(lap){ // first only the list of what is new, then those pages. So asking often costs almost nothing.
+      const need=data.filter(d=>(rev.get(d.id)||0)<d.rev).map(d=>d.id);
+      for(let i=0;i<need.length;i+=40){const r=await T().select('id,data,rev').in('id',need.slice(i,i+40)).retry(false);if(r.error)throw r.error;for(const d of r.data)ch=arrive(d.id,d.data,d.rev)||ch}
+      if(data.length)last=data.at(-1).updated_at;
+    }else for(const d of data){ch=arrive(d.id,d.data,d.rev)||ch;last=d.updated_at}
     if(data.length<500)break;
   }
   if(last!==from&&!noCur)LS.set('sb.cur',last);if(all1&&!noCur)LS.set('sb.full',Date.now());
   if(!online){online=true;for(const b of boxes.values())delete b.nb;if(locked()||page==='home')ch=true}
-  if(ch){pickYear();render()}
+  if(ch)redraw();
 }
 async function push(){
   const now=[...dirty].filter(id=>boxes.has(id)),fresh=now.filter(id=>!rev.get(id));tooBig=false;let ch=false;
   const sent=id=>{const j=JSON.stringify(boxes.get(id));flying.set(id,j);return JSON.parse(j)};
-  const done=(id,r)=>{const j=flying.get(id);flying.delete(id);settled(id,j,r);if(JSON.stringify(boxes.get(id))===j)clean1(id);else{LS.set('sb.b.'+id,j);jot(id)}};
+  const done=(id,r)=>{const j=flying.get(id);flying.delete(id);settled(id,j,r);tell();if(JSON.stringify(boxes.get(id))===j)clean1(id);else{LS.set('sb.b.'+id,j);jot(id)}};
   const again=async id=>{const{data,error}=await T().select('data,rev').eq('id',id).retry(false).maybeSingle();if(error)throw error;if(data){if((rev.get(id)||0)>data.rev)rev.set(id,0);ch=arrive(id,data.data,data.rev)||ch}else{rev.delete(id);LS.del('sb.r.'+id)}flying.delete(id)};
   const bad=e=>{if(e.code==='23514'){tooBig=true;return}throw e};
   for(let a=0;a<fresh.length;a+=40){
@@ -202,8 +206,17 @@ async function push(){
     const{data,error}=await T().update({data:sent(id)}).eq('id',id).eq('rev',rev.get(id)).select('rev');
     if(error)bad(error);else if(data.length)done(id,data[0].rev);else await again(id);
   }
-  if(ch){pickYear();render()}
+  if(ch)redraw();
 }
+// news from another device waits while a name is half typed, so the letters stay
+const typing=()=>{const a=document.activeElement;return!!a&&$('pg').contains(a)&&a.matches('input:not([data-keep])')&&a.value!==a.defaultValue};
+function redraw(){pickYear();if(typing()){redraw.late=true;return}redraw.late=false;render()}
+addEventListener('focusout',()=>setTimeout(()=>{if(redraw.late&&!typing())redraw()}));
+// ---- the devices of one account call each other: "something is new". Only the call goes this way, never a number; each device then asks the database.
+let near=false;const line=SB.c.channel('sb-'+SB.uid);
+function tell(){clearTimeout(tell.h);tell.h=setTimeout(()=>{if(near)line.send({type:'broadcast',event:'new',payload:{}}).catch(()=>{})},30)}
+line.on('broadcast',{event:'new'},()=>{if(document.hidden||failed)return;clearTimeout(line.h);line.h=setTimeout(sync,60)});
+const listen=()=>line.subscribe(s=>{const was=near;near=s==='SUBSCRIBED';if(near&&!was)sync();else if(was&&!near&&!busy&&!failed){clearTimeout(sync.h);sync.h=setTimeout(sync,2e3)}}); // back on the line: ask for what was missed
 let wait=4000,asleep=false;
 const sleepH=`<div class="sleep">${$('asleep').innerHTML}</div>`;
 async function sync(){
@@ -211,7 +224,7 @@ async function sync(){
   try{await pull();await push();await syncFiles();failed=dbFull=false;daily();wait=4000;if(asleep){asleep=false;if(page==='home')render()}}catch(e){failed=true;dbFull=e?.code==='25006';wait=Math.min(wait*2,6e4);SB.asleep(e).then(z=>{if(z!==asleep){asleep=z;if(page==='home')render()}status()})}
   busy=false;status();clearTimeout(sync.h);
   const left=[...dirty].length||pending().length;
-  sync.h=setTimeout(sync,failed?wait:sync.more||left&&!tooBig?600:document.hidden?3e5:2e4);
+  sync.h=setTimeout(sync,failed?wait:sync.more?100:left&&!tooBig?600:document.hidden?3e5:near?2e4:6e3);
 }
 const pending=()=>LS.keys('sb.fp.');
 const things=n=>n+(n===1?' change is':' changes are');
@@ -230,7 +243,7 @@ function status(){
 addEventListener('beforeunload',e=>{if(!LS.off&&!SB.going&&(dirty.size||pending().length))e.preventDefault()});
 SB.busy=()=>!!(dirty.size||pending().length||cur||ed2||openP||$('dlg').open||[...document.querySelectorAll('#pg [data-keep],#lock input')].some(e=>e.value)); // an update waits for this
 SB.keep=()=>ui();
-SB.stop=()=>{ui();clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;if($('dlg').open)$('dlg').close();$('toast').hidden=true}; // the app was opened in another window of this browser
+SB.stop=()=>{ui();clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;SB.c.removeAllChannels();if($('dlg').open)$('dlg').close();$('toast').hidden=true}; // the app was opened in another window of this browser
 
 // ---- the things that were changed on two devices
 const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done'};
@@ -620,7 +633,7 @@ const sName=k=>{if(TT[k])return TT[k];if(isPt(k))return ptn(k)?.a||'Partner';if(
 const sIcon=k=>ico(STEP[k]?.[3]||FOLDER);
 const shown=()=>stepD().rows.filter(r=>!r.h&&!AFTER.includes(r.i));
 
-let ed2=null,pend=[],god=null,gq='',half={},calcO=false,cg='m';
+let ed2=null,pend=[],god=null,gq='',half={},calcO=false,cg='m',cOrd=false;
 const TOP=['home','steps','edit','profile'],TABS=['count','shop','fabric','discounts'];
 const parent=p=>p==='home'?null:p==='steps'||p==='profile'?'home':p.startsWith('h-')?'history':isPt(p)?'people':isP(p)?'profile':'steps';
 const pName=p=>p==='home'?'Sange bezan':p==='steps'?'Year '+Y:sName(p);
@@ -635,6 +648,7 @@ const shell=()=>{
 };
 const PG={back:backH,home:homeH,people:peopleH,profile:profileH,history:histH,share:shareH,steps:stepsH,edit:editH,count:countH,fabric:tableH,discounts:tableH,godams:godH,final:finH,decor:decH,bank:listH};
 function render(){
+  if(drag){drag.late=true;return}
   shell();if(page==='shop'){draw();return}
   const pg=$('pg'),a=document.activeElement,keep=pg.contains(a)&&a.id?{i:a.id,s:a.selectionStart,e:a.selectionEnd}:null,sc=pg.querySelector('.scroll')?.scrollTop||0,vals=Object.fromEntries([...pg.querySelectorAll('[data-keep]')].map(e=>[e.id,e.value]));
   pg.innerHTML=(locked()?lockPage:page.startsWith('h-')?shareH:isPt(page)?partH:PG[page]||listH)();
@@ -653,7 +667,7 @@ function route(){
   if(box&&!cur)history.replaceState(null,'','#shop');
   const id=box&&cur?'box':p;if(trail.at(-2)===id)trail.pop();else if(trail.at(-1)!==id)trail.push(id);
   if(!isPriv(p))openP=false;
-  if(p!==page){flushLive(cur?.id);lkPass=false;ed2=null;pend=[];gq='';calcO=false}
+  if(p!==page){flushLive(cur?.id);lkPass=false;ed2=null;pend=[];gq='';calcO=false;cOrd=false}
   const moved=p!==page;page=p;if(moved)render.p='';render();if(moved||route.n===undefined)draftIn();route.n=1;const q=after;after=null;q?.();
 }
 const go=p=>{if(here()===p)route();else location.hash=p==='home'?'':p};
@@ -692,8 +706,40 @@ function countH(){
   const d=list('count'),rs=d.rows.filter(r=>r.g===cg),o=[...rs.filter(r=>!r.x),...rs.filter(r=>r.x)],n=rs.length-lefts(d,cg),prev=!d.rows.length&&prevNames().length;
   return tabsH()+`<div class="scroll"><div class="mid"><div class="tabs two2t">${[['m','To measure'],['w','To weigh (kg)']].map(([g,t])=>`<button data-cg="${g}" aria-pressed="${cg===g}">${t}${lefts(d,g)?', '+lefts(d,g)+' left':''}</button>`).join('')}</div>
   <form class="add" id="cf"><label>Fabric name<input id="c_a" data-keep dir="auto" autocomplete="off" enterkeyhint="done"></label><button class="pri">Add</button></form>
-  ${rs.length?`<div class="prog" role="img" aria-label="${n} of ${rs.length} done"><span style="width:${n/rs.length*100}%"></span></div><p class="note">${n===rs.length?'All done.':n+' of '+rs.length+' done. Tap a name to tick it, or make its box and it ticks itself.'}</p>${o.map(r=>`<div class="ck${r.x?' on':''}" data-ck="${esc(r.i)}"><button data-a="ctick" aria-pressed="${!!r.x}"><span class="tk" aria-hidden="true">${r.x?'✓':''}</span><bdi>${esc(r.a)}</bdi></button>${r.x?'':'<button class="sec" data-a="cbox">Make box</button>'}<button class="x" data-a="cdel" aria-label="Remove ${esc(r.a)}">×</button></div>`).join('')}${n?'<div class="acts pt"><button class="sec" data-a="cclr">Take off all ticks</button></div>':''}`:`<div class="empty"><h2>Nothing to ${cg==='m'?'measure':'weigh'} yet</h2><p>Write every fabric you must ${cg==='m'?'measure':'weigh'}, so none is forgotten.</p>${prev?'<button class="sec" data-a="cprev">Bring the names from last year</button>':''}</div>`}</div></div>`;
+  ${rs.length?`<div class="acts cbar">${cOrd?`<button class="pri" data-a="cord">Done</button>${rs.length>1?'<button class="sec" data-a="caz">Sort A to Z</button>':''}`:'<button class="sec" data-a="cord">Change the order</button>'}<button class="sec" data-exp="count">PDF to print</button></div>`:''}
+  ${cOrd&&rs.length?ordH(rs):rs.length?`<div class="prog" role="img" aria-label="${n} of ${rs.length} done"><span style="width:${n/rs.length*100}%"></span></div><p class="note">${n===rs.length?'All done.':n+' of '+rs.length+' done. Tap a name to tick it, or make its box and it ticks itself.'}</p>${o.map(r=>`<div class="ck${r.x?' on':''}" data-ck="${esc(r.i)}"><button data-a="ctick" aria-pressed="${!!r.x}"><span class="tk" aria-hidden="true">${r.x?'✓':''}</span><bdi>${esc(r.a)}</bdi></button>${r.x?'':'<button class="sec" data-a="cbox">Make box</button>'}<button class="x" data-a="cdel" aria-label="Remove ${esc(r.a)}">×</button></div>`).join('')}${n?'<div class="acts pt"><button class="sec" data-a="cclr">Take off all ticks</button></div>':''}`:`<div class="empty"><h2>Nothing to ${cg==='m'?'measure':'weigh'} yet</h2><p>Write every fabric you must ${cg==='m'?'measure':'weigh'}, so none is forgotten.</p>${prev?'<button class="sec" data-a="cprev">Bring the names from last year</button>':''}</div>`}</div></div>`;
 }
+// your own order: drag a line, or write its new number
+const ordH=rs=>`<p class="note">Hold the lines <b aria-hidden="true">≡</b> and move the fabric up or down. For a long way, tap its number and write the new place. You can also change a name here. It saves by itself.</p><div class="ords">${rs.map((r,n)=>`<div class="ord" data-ck="${esc(r.i)}"><button class="grip" id="cg_${esc(r.i)}" data-grip aria-label="Move ${esc(r.a)}. Use the up and down keys.">${ico('M4 8h16M4 12h16M4 16h16')}</button><button class="no" data-a="cnum" aria-label="Place ${n+1}, change it">${n+1}</button><input id="cn_${esc(r.i)}" data-cn="${esc(r.i)}" dir="auto" autocomplete="off" aria-label="Fabric name" value="${esc(r.a)}">${r.x?'<span class="tk" role="img" aria-label="Done">✓</span>':''}</div>`).join('')}</div>`;
+function ordSave(ids){const d=list('count'),mine=d.rows.filter(r=>r.g===cg),q=[...ids.map(i=>mine.find(r=>r.i===i)).filter(Boolean),...mine.filter(r=>!ids.includes(r.i))];if(q.every((r,n)=>r===mine[n]))return;d.rows=d.rows.map(r=>r.g===cg?q.shift():r);save(d)}
+const ordIds=()=>list('count').rows.filter(r=>r.g===cg).map(r=>r.i);
+function ordTo(i,n){const a=ordIds().filter(x=>x!==i);a.splice(n,0,i);ordSave(a);render()}
+let drag=null;
+function dragAt(){ // the line goes with the finger, and the page runs on near its edges
+  const{el,box,sc,y,off}=drag;el.style.transform='';const mid=y-off+el.offsetHeight/2;
+  for(let p;(p=el.previousElementSibling)&&mid<p.getBoundingClientRect().top+p.offsetHeight/2;)box.insertBefore(el,p);
+  for(let q;(q=el.nextElementSibling)&&mid>q.getBoundingClientRect().top+q.offsetHeight/2;)box.insertBefore(q,el);
+  el.style.transform=`translateY(${y-off-el.getBoundingClientRect().top}px)`;
+  const r=sc.getBoundingClientRect(),v=y<r.top+70?y-r.top-70:y>r.bottom-70?y-r.bottom+70:0;drag.v=Math.max(-14,Math.min(14,v/4));
+}
+function dragRun(){if(!drag)return;if(drag.v){const o=drag.sc.scrollTop;drag.sc.scrollTop+=drag.v;if(drag.sc.scrollTop!==o)dragAt()}requestAnimationFrame(dragRun)}
+function dragEnd(ok){
+  if(!drag)return;const{el,box}=drag;drag=null;el.classList.remove('up');el.style.transform='';
+  if(ok)ordSave([...box.children].map(e=>e.dataset.ck));render();
+}
+$('app').addEventListener('pointerdown',e=>{
+  const h=e.target.closest('[data-grip]');if(!h||drag||e.button)return;const el=h.closest('.ord');e.preventDefault();
+  drag={el,box:el.parentNode,sc:el.closest('.scroll'),y:e.clientY,off:e.clientY-el.getBoundingClientRect().top,v:0,id:e.pointerId};
+  el.classList.add('up');dragRun();
+});
+// on the window: the line moves in the page while it is held, and a moved element can lose the finger
+addEventListener('pointermove',e=>{if(drag&&e.pointerId===drag.id){drag.y=e.clientY;dragAt()}});
+addEventListener('pointerup',e=>{if(drag&&e.pointerId===drag.id)dragEnd(true)});
+addEventListener('pointercancel',e=>{if(drag&&e.pointerId===drag.id)dragEnd(false)});
+$('app').addEventListener('keydown',e=>{
+  const h=e.target.closest('[data-grip]'),k=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;if(!h||!k||drag)return;e.preventDefault();
+  const i=h.closest('.ord').dataset.ck,n=ordIds().indexOf(i)+k;if(n>=0&&n<ordIds().length){ordTo(i,n);$('cg_'+i)?.scrollIntoView({block:'nearest'})}
+});
 function prevNames(){const y=years().find(y=>y<Y),s=new Map();if(y)for(const b of live(y))if(b.n&&!b.a.length)s.set(b.n+(b.w.length?'w':'m'),{a:b.n,g:b.w.length?'w':'m'});return[...s.values()]}
 function tickFor(b){if(!b?.ck||b.del||!used(b)||!(b.m.length||b.w.length||b.a.length))return false;const d=list('count'),r=d.rows.find(z=>z.i===b.ck);if(r&&!r.x){r.x=1;save(d)}return true}
 function nextBox(){
@@ -939,6 +985,9 @@ $('app').addEventListener('click',e=>{
   if(['eup','edn','ehide','eshow'].includes(a)){const k=g('.er').dataset.i;stepsSave(d=>{const vis=d.rows.filter(z=>!z.h&&!AFTER.includes(z.i)),z=d.rows.find(q=>q.i===k);if(a==='ehide')z.h=1;else if(a==='eshow')delete z.h;else{const o=vis[vis.indexOf(z)+(a==='eup'?-1:1)];if(o){const p=d.rows.indexOf(z),q=d.rows.indexOf(o);[d.rows[p],d.rows[q]]=[o,z]}}});if(a==='ehide')toast('Step removed',()=>stepsSave(d=>{delete d.rows.find(q=>q.i===k).h}))}
   // checklist
   if(['ctick','cbox','cdel'].includes(a)){const d=list('count'),z=d.rows.find(q=>q.i===g('[data-ck]').dataset.ck);if(a==='ctick'){z.x=z.x?0:1;save(d);render()}if(a==='cbox')fresh({n:z.a,ck:z.i,tab:z.g});if(a==='cdel')undoable(d,'Removed',()=>{d.rows=d.rows.filter(q=>q!==z)})}
+  if(a==='cord'){cOrd=!cOrd;render()}
+  if(a==='caz'){const d=list('count');undoable(d,'Sorted A to Z',()=>{const q=d.rows.filter(z=>z.g===cg).sort((x,y)=>x.a.localeCompare(y.a,undefined,{numeric:true,sensitivity:'base'}));d.rows=d.rows.map(z=>z.g===cg?q.shift():z)})}
+  if(a==='cnum'){const i=g('[data-ck]').dataset.ck,m=ordIds().length;ask(list('count').rows.find(z=>z.i===i)?.a||'Move','New place, 1 to '+m,String(ordIds().indexOf(i)+1),v=>{v=num(v);if(!(Number.isInteger(v)&&v>=1&&v<=m))return'Type a number from 1 to '+m+'.';ordTo(i,v-1);$('cg_'+i)?.scrollIntoView({block:'center'})},'Move');$('dv').inputMode='numeric'}
   if(a==='cclr'){const d=list('count');undoable(d,'Ticks taken off',()=>d.rows.forEach(z=>{if(z.g===cg)z.x=0}))}
   if(a==='cprev'){const d=list('count');undoable(d,'Names from last year added',()=>{d.rows=prevNames().map((z,n)=>({i:rid()+n,...z}))})}
   if(a==='past')ask('Add a past year','Year',String((allYears().at(-1)||new Date().getFullYear())-1),v=>{v=num(v);if(!(v>=1950&&v<=2100&&Number.isInteger(v)))return'Type a year, like 2015.';if(!allYears().includes(v))save(shareD(v));go('h-'+v)},'Add');
@@ -983,6 +1032,7 @@ $('app').addEventListener('click',e=>{
     $('dv').closest('label').insertAdjacentHTML('afterend',`<label>Show the total of a page beside it<select id="dsrc">${src.map(z=>`<option value="${esc(z[0])}">${esc(z[1])}</option>`).join('')}</select></label>`)}
   if(a==='fdel'||a==='fuse'){const el=g('.fin'),d=final(),k=el.dataset.l,l=d[k].find(z=>z.i===el.dataset.i);if(a==='fuse'){l.v=srcT(l.s);save(d);render()}else undoable(d,'Line removed',()=>{d[k]=d[k].filter(z=>z!==l)})}
 });
+$('app').addEventListener('input',e=>{const i=e.target.dataset.cn,v=e.target.value.trim();if(!i||!v)return;const d=list('count'),r=d.rows.find(q=>q.i===i);if(r&&r.a!==v){r.a=v;save(d)}});
 $('app').addEventListener('submit',e=>{
   e.preventDefault();const T=e.target;
   if(T.id==='cf'){const v=$('c_a').value.trim();if(v){const d=list('count');d.rows.push({i:rid(),a:v,g:cg});save(d);$('c_a').value='';render()}$('c_a').focus()}
@@ -1014,6 +1064,7 @@ $('pg').addEventListener('input',e=>{
   if(t.dataset.sf)shEdit(t);
   if(t.dataset.pf)partEdit(t);
   if(t.id==='gq'){gq=t.value.trim();render()}
+  if(t.dataset.cn&&!t.value.trim())t.value=list('count').rows.find(q=>q.i===t.dataset.cn)?.a||'';
   if(t.dataset.en){const d=stepD(),z=d.rows.find(q=>q.i===t.dataset.en),v=t.value.trim();z.n=!v||v===STEP[z.i]?.[0]?null:v;save(d)}
   if(t.id==='doff'){const q=clean(t.value),v=q===''?0:num(q);$('derr2').textContent=v>=0?setOff(v):'Use a number, like 20,000.';const D=decT();$('dleft').textContent=f(D.l);finTot(final());if(!$('pg').querySelector('[data-auto="decor:off"]')&&D.o)render()}
   if(t.id==='sname'){const s=setD();s.name=t.value.trim();save(s)}
@@ -1081,7 +1132,7 @@ function tables(k){
   if(k==='godams')return godams().map(g=>({t:g.n,head:['Fabric','Price','Rolls','Metres','AED'],rows:g.rows.map(r=>[r.n,r.p,runs(r.m),gm(r),gv(r)]),v:gsum(g),c:'1C3AA9'}));
   if(k==='final'){const d=final(),T=fT(d),m=q=>d[q].filter(r=>r.v!=null||isAuto(r.s)).map(r=>[r.a,lv(r)]);return[{t:'What we have',head:['Line','AED'],rows:m('have'),v:T.h,c:'1C3AA9'},{t:'What we owe',head:['Line','AED'],rows:m('owe'),v:T.o,c:'B8143A'},{t:'Result',head:['Line','AED'],rows:[['What we have',T.h],['What we owe',T.o]],v:T.r,c:'171A26'}]}
   if(k==='decor'){const d=decor(),D=decT(),z=(a,m)=>a.filter(r=>r.y<=Y).sort((p,q)=>p.y-q.y).map(r=>[r.a||(m<0?'Taken off':'Paid'),String(r.y),m*r.v]);return[{t:sName('decor'),head:['What','Year','AED'],rows:[...z(d.rows,1),...z(d.offs||[],-1)],v:D.l,c:'1C3AA9'}]}
-  if(k==='count')return['m','w'].map(g=>({t:g==='m'?'To measure':'To weigh',head:['Fabric','Done'],rows:list('count').rows.filter(r=>r.g===g).map(r=>[r.a,r.x?'Yes':'']),v:'',c:'1C3AA9'}));
+  if(k==='count')return['m','w'].map(g=>({t:g==='m'?'To measure':'To weigh',head:['No.','Fabric','Done'],wd:[.35,4,.5],tick:1,rows:list('count').rows.filter(r=>r.g===g).map((r,n)=>[String(n+1),r.a,r.x?'Yes':'']),v:'',c:'1C3AA9'}));
   if(k==='share'||/^h-/.test(k)){const y=k==='share'?Y:+k.slice(2),d=shareD(y);return[{t:'Profit and shares '+y,head:['Line','AED'],rows:profitOf(y)==null?[]:[['Profit',profitOf(y)],['Shared',vsum(d)]],v:shBal(y).l,tl:'Left',c:'1C3AA9'},{t:'Payments '+y,head:['Partner','Paid by','Cheque no.','Date','AED'],rows:d.rows.filter(r=>r.v!=null).map(r=>[shName(r),r.how||'',r.no||'',r.d||'',r.v]),v:vsum(d),c:'1C3AA9'}]}
   if(k==='history')return[{t:'Past years',head:['Year','Profit','Partner','Paid by','Cheque no.','Date','Share'],rows:allYears().flatMap(y=>{const m=shareD(y).rows.filter(r=>r.v!=null),p=profitOf(y);return m.length?m.map((r,n)=>[n?'':String(y),n?null:p,shName(r),r.how||'',r.no||'',r.d||'',r.v]):[[String(y),p,'','','','',null]]}),v:'',c:'1C3AA9'}];
   if(isPt(k)){const p=ptn(k),g=given(p.i);return[{t:p.a||'Partner',head:['What','Value'],rows:[['Share',p.v==null?'':f(p.v)+'%'],['Money in the shop',p.cap??null]],v:'',c:'1C3AA9'},{t:'Shares given',head:['Year','Paid by','Cheque no.','Date','AED'],rows:g.map(r=>[String(r.y),r.how||'',r.no||'',r.d||'',r.v]),v:vs(g),c:'1C3AA9'}]}
@@ -1115,7 +1166,7 @@ async function excel(T){
     const h=w.addRow(x.head);h.eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+x.c}}});
     const from=w.rowCount+1;x.rows.forEach(r=>w.addRow(r));const to=w.rowCount,col=w.getColumn(n).letter;
     if(x.v!==''){const tot=w.addRow([x.tl||'Total']);tot.getCell(n).value=x.t==='Result'||x.tl?{formula:`${col}${from}-${col}${to}`,result:x.v}:{formula:`SUM(${col}${from}:${col}${to})`,result:x.v};tot.font={bold:true}}
-    x.head.forEach((t,c)=>{const C=w.getColumn(c+1);C.width=c?t==='Rolls'?46:16:34;if(c&&/AED|Metres|Price|balance|Profit|^Share$/.test(t))C.numFmt='#,##0.00'});
+    x.head.forEach((t,c)=>{const C=w.getColumn(c+1);C.width=t==='No.'?8:t==='Rolls'?46:c&&t!=='Fabric'?16:34;if(c&&/AED|Metres|Price|balance|Profit|^Share$/.test(t))C.numFmt='#,##0.00'});
     for(let r=from-1;r<=(x.v===''?to:to+1);r++)for(let c=1;c<=n;c++)w.getCell(r,c).border={top:{style:'thin'},bottom:{style:'thin'},left:{style:'thin'},right:{style:'thin'}};
   }
   return new Blob([await wb.xlsx.writeBuffer()]);
@@ -1128,8 +1179,8 @@ async function pdf(T){
   const fit=(t,w)=>{t=String(t);if(x.measureText(t).width<=w)return t;while(t&&x.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'};
   start();
   for(const q of T){
-    const n=q.head.length,wd=q.head.map((h,i)=>h==='Rolls'?3:i?1.4:2.6),u=(W-2*M)/sum(wd),X=[M];wd.forEach((v,i)=>X.push(X[i]+v*u));
-    const line=(r,o={})=>{const h=42;if(y+h>H-M){start();if(!o.head)line(q.head,{head:1})}if(o.head){x.fillStyle='#'+q.c;x.fillRect(M,y,W-2*M,h)}x.fillStyle=o.head?'#fff':'#171a26';font(21,o.head||o.b);r.forEach((v,i)=>{if(v==null||v==='')return;const num1=typeof v==='number',t=fit(num1?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):v,wd[i]*u-20);x.direction=/^[\s\d]*[\u0600-\u06ff]/.test(t)?'rtl':'ltr';x.textAlign=i?'right':'left';x.fillText(t,i?X[i+1]-10:X[i]+10,y+h/2+1)});x.strokeStyle='#8a90a6';x.strokeRect(M,y,W-2*M,h);for(let i=1;i<n;i++){x.beginPath();x.moveTo(X[i],y);x.lineTo(X[i],y+h);x.stroke()}y+=h};
+    const n=q.head.length,wd=q.wd||q.head.map((h,i)=>h==='Rolls'?3:i?1.4:2.6),u=(W-2*M)/sum(wd),X=[M];wd.forEach((v,i)=>X.push(X[i]+v*u));
+    const line=(r,o={})=>{const h=42;if(y+h>H-M){start();if(!o.head)line(q.head,{head:1})}if(o.head){x.fillStyle='#'+q.c;x.fillRect(M,y,W-2*M,h)}x.fillStyle=o.head?'#fff':'#171a26';font(21,o.head||o.b);r.forEach((v,i)=>{if(q.tick&&!o.head&&i===n-1){const z=26,a=(X[i]+X[i+1]-z)/2,b=y+(h-z)/2;x.lineWidth=2;x.strokeStyle='#171a26';x.strokeRect(a,b,z,z);if(v){x.lineWidth=4;x.beginPath();x.moveTo(a+5,b+14);x.lineTo(a+11,b+20);x.lineTo(a+22,b+6);x.stroke()}x.lineWidth=1;return}if(v==null||v==='')return;const left=!i||q.tick&&i===1;const num1=typeof v==='number',t=fit(num1?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):v,wd[i]*u-20);x.direction=/^[\s\d]*[\u0600-\u06ff]/.test(t)?'rtl':'ltr';x.textAlign=left?'left':'right';x.fillText(t,left?X[i]+10:X[i+1]-10,y+h/2+1)});x.strokeStyle='#8a90a6';x.strokeRect(M,y,W-2*M,h);for(let i=1;i<n;i++){x.beginPath();x.moveTo(X[i],y);x.lineTo(X[i],y+h);x.stroke()}y+=h};
     if(y+190>H-M)start();x.fillStyle='#171a26';font(28,1);x.textAlign='left';x.fillText(q.t,M,y+18);y+=48;line(q.head,{head:1});q.rows.forEach(r=>line(r));if(q.v!=='')line([q.tl||'Total',...Array(n-2).fill(null),q.v],{b:1});y+=46;
   }
   const d=new J.jsPDF({unit:'px',format:[W,H],compress:true});pages.forEach((p,i)=>{if(i)d.addPage([W,H]);d.addImage(p.toDataURL('image/jpeg',.85),'JPEG',0,0,W,H)});return d.output('blob');
@@ -1323,7 +1374,7 @@ function restore(h){
   if((s.f||'main')!==FI)return;if(s.y)Y=s.y;const b=boxes.get(s.b.id)??s.b;if((s.b.y??Y)!==Y||b.del)return;
   open(b,null);if(s.edit?.dm)dm=s.edit.dm;edit=s.edit&&arr(s.edit.k)?.[s.edit.i]!=null?s.edit:null;for(const i in s.v)if($(i))$(i).value=s.v[i];hintNet();parts();
 }
-if(!files().some(x=>x.id===FI))FI='main';pickYear();if(!SB.fresh)lockApp();route();status();sync();setTimeout(()=>{slow=true;status()},12000);
+if(!files().some(x=>x.id===FI))FI='main';pickYear();if(!SB.fresh)lockApp();route();status();sync();listen();setTimeout(()=>{slow=true;status()},12000);
 restore();
 if(SB.off)SB.stop();
 }
