@@ -255,7 +255,7 @@ dialog{border:1px solid var(--thin);border-radius:18px;padding:20px;box-shadow:0
 .cbar{margin:14px 0 10px;padding:0}
 .tabs.three{grid-template-columns:1fr 1fr 1fr;margin:4px 0 14px}
 .sdt{display:flex;align-items:center;gap:4px;padding:0 0 6px}.side .sdt button{width:44px;flex:none;padding:0;justify-content:center}.side .sdt .lg{margin:0}.mb{display:none}
-@media(min-width:900px){.app.noside:not(.topon){grid-template-columns:minmax(0,1fr)}.app.noside.shopon{grid-template-columns:minmax(0,1fr) 400px}.noside .side{display:none}.app.noside:not(.topon) .mb{display:block}.bar .eye{display:none}}
-.eye .sl{display:none}.hid .eye .sl{display:block}.back .eye span{display:none}.bar .eye{padding:0 8px;min-width:44px}
+@media(min-width:900px){.app.noside:not(.topon){grid-template-columns:minmax(0,1fr)}.app.noside.shopon{grid-template-columns:minmax(0,1fr) 400px}.noside .side{display:none}.app.noside:not(.topon) .mb{display:block}}
+.eye .sl{display:none}.hid .eye .sl{display:block}.back .eye span{display:none}
 @media(min-width:900px){.back .eye{display:flex;align-items:center;gap:8px}.back .eye .ic{margin:0}.back .eye span{display:inline;font-size:15px;margin:0;padding:0;font-weight:700}}
-.hid .fin input.v:not(:focus),.hid #doff:not(:focus),.hid #pp_cap:not(:focus),.hid [data-sf=v]:not(:focus),.hid #sprofit:not(:focus),.hid #ia:not(:focus),.hid #r_v:not(:focus),.hid [id^=d_v_]:not(:focus){-webkit-text-security:disc}
+.hid #sprofit:not(:focus){-webkit-text-security:disc}.notot .eye{display:none!important}
