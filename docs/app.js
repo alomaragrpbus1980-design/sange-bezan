@@ -375,13 +375,17 @@ function newPin(){
 }
 
 // ---- the list
+// metres or kg without a price count as 0 in the total. A box with only a whole amount needs no price.
+const noPrice=b=>!b.p&&!!(b.m.length||b.w.length||!b.a.length);
+const counts=all=>{const todo=all.filter(b=>!b.ca).length,np=all.filter(noPrice).length;$('cnt').textContent=all.length+(all.length===1?' box':' boxes')+(todo?', '+todo+' not checked':'');$('vnp').textContent='No price'+(np?' ('+np+')':'')};
 function card(b){
   const c=calc(b),q=b.m.length||b.w.length,parts=[...plus(b.m).map(x=>f(x)),...(b.w.length?[f(sum(b.w.map(net)))+' kg']:[])],gone=sold(b.m),off=[...b.d.map(x=>f(x)+' m'),...(b.dk||[]).map(x=>f(x)+' kg'),...(b.da||[]).map(x=>'AED '+f(x))];
-  return`<button class="box${cur?.id===b.id?' on':''}" data-id="${esc(b.id)}"><span class="bt"><b dir="auto">${esc(b.n)||'No name'}</b><span class="pr">${b.p!=null?f(b.p,3):b.a.length?'Amount':'No price'}</span></span><span class="ms">${parts.join(' + ')}${gone.length?' − '+gone.map(x=>f(x)).join(' − ')+' sold':''}</span>${off.length?`<span class="off">− ${off.join(' − ')}</span>`:''}<span class="bb"><strong class="${b.ca?'ha':''}">${f(c.total)}</strong>${q?`<span class="mt${b.cm?' hm':''}">${f(c.met)} m</span>`:''}</span></button>`;
+  return`<button class="box${cur?.id===b.id?' on':''}" data-id="${esc(b.id)}"><span class="bt"><b dir="auto">${esc(b.n)||'No name'}</b><span class="pr">${b.p!=null?f(b.p,3):noPrice(b)?'No price':'Amount'}</span></span><span class="ms">${parts.join(' + ')}${gone.length?' − '+gone.map(x=>f(x)).join(' − ')+' sold':''}</span>${off.length?`<span class="off">− ${off.join(' − ')}</span>`:''}<span class="bb"><strong class="${b.ca?'ha':''}">${f(c.total)}</strong>${q?`<span class="mt${b.cm?' hm':''}">${f(c.met)} m</span>`:''}</span></button>`;
 }
 function found(){
   const q=$('q').value.trim(),v=num(q),ql=clean(q).toLowerCase(),qn=q.toLowerCase();let a=live();
   if(view==='todo')a=a.filter(b=>!(b.cm||!(b.m.length||b.w.length))||!b.ca);
+  if(view==='noprice')a=a.filter(noPrice);
   const s=$('sort').value;
   a.sort(s==='price'?(x,y)=>(x.p??-1)-(y.p??-1):s==='name'?(x,y)=>x.n.localeCompare(y.n):(x,y)=>y.c-x.c);
   if(q){
@@ -391,27 +395,27 @@ function found(){
   return a;
 }
 function draw(){
-  const all=live(),todo=all.filter(b=>!b.ca).length,q=$('q').value.trim();
+  const all=live(),q=$('q').value.trim();
   $('gt').textContent=mo(sum(all.map(b=>calc(b).total)));$('sh1').textContent=sName('shop');
-  $('cnt').textContent=all.length+(all.length===1?' box':' boxes')+(todo?', '+todo+' not checked':'');
+  counts(all);
   document.querySelectorAll('[data-v]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.v===view));
   let h;
   {
     const a=found(),v=num(q);
-    h=a.length?`<div class="grid">${a.map(card).join('')}</div>`:!all.length?`<div class="empty"><h2>Start your first box</h2><p>Type the fabric name, the price and the metres. Press Next box to go on.</p><button class="pri" data-do="new">New box</button></div>`:q?`<div class="empty"><h2>No box found</h2><p>Nothing matches “<bdi>${esc(q)}</bdi>”.</p><button class="pri" data-do="q">New box with this ${v===v?'price':'name'}</button></div>`:`<div class="empty"><h2>All boxes are checked</h2></div>`;
+    h=a.length?`<div class="grid">${a.map(card).join('')}</div>`:!all.length?`<div class="empty"><h2>Start your first box</h2><p>Type the fabric name, the price and the metres. Press Next box to go on.</p><button class="pri" data-do="new">New box</button></div>`:q?`<div class="empty"><h2>No box found</h2><p>Nothing matches “<bdi>${esc(q)}</bdi>”.</p><button class="pri" data-do="q">New box with this ${v===v?'price':'name'}</button></div>`:`<div class="empty"><h2>${view==='noprice'?'Every box has a price':'All boxes are checked'}</h2></div>`;
   }
   $('body').innerHTML=h;lastUp();
 }
 function patch(b){ // while typing, change only what moved
   const e=$('body').querySelector(`[data-id="${b.id}"]`);
-  if(e){e.outerHTML=card(b);const all=live(),todo=all.filter(x=>!x.ca).length;$('gt').textContent=mo(sum(all.map(x=>calc(x).total)));$('cnt').textContent=all.length+(all.length===1?' box':' boxes')+(todo?', '+todo+' not checked':'')}else draw();
+  if(e){e.outerHTML=card(b);const all=live();$('gt').textContent=mo(sum(all.map(x=>calc(x).total)));counts(all)}else draw();
 }
 
 // ---- one box
 let dm='d',useR=LS.get('sb.useR',false);
 const arr=(k,b=cur)=>k==='d'?(b[dm]??=[]):b[k];
 const F={m:['im'],w:['wk','wr','wp','wx'],a:['ia'],d:['id']};
-function open(b,focus){clearTimeout(up.h);flushLive(b.id);cur=b;edit=null;dm=b.a.length&&!b.m.length&&!b.w.length||b.tab==='a'?'da':'d';clearFields();$('app').classList.add('open');if(here()!=='box'){history.pushState(null,'','#box');trail.push('box')}if(page!=='shop'){page='shop';shell()}$('names').innerHTML=[...new Set(live().map(x=>x.n).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');fill();$('in').scrollTop=0;draw();ui();if(focus)$(focus).focus()}
+function open(b,focus){sameO=null;clearTimeout(up.h);flushLive(b.id);cur=b;edit=null;dm=b.a.length&&!b.m.length&&!b.w.length||b.tab==='a'?'da':'d';clearFields();$('app').classList.add('open');if(here()!=='box'){history.pushState(null,'','#box');trail.push('box')}if(page!=='shop'){page='shop';shell()}$('names').innerHTML=[...new Set(live().map(x=>x.n).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');fill();$('in').scrollTop=0;draw();ui();if(focus)$(focus).focus()}
 function clearFields(){for(const k in F){F[k].forEach(i=>$(i).value='');$('e'+k).textContent=''}$('perr').textContent='';$('wx').placeholder=''}
 function put(i,v){if(document.activeElement!==$(i))$(i).value=v??''}
 function fill(){
@@ -461,10 +465,12 @@ function other(){
   const b=cur,L=[['m',b.m.length&&'Metres: '+runs(b.m)],['w',b.w.length&&'Kg: '+b.w.map(w=>f(net(w))).join(' + ')],['a',b.a.length&&'Whole amount: '+b.a.map(x=>f(x)).join(' + ')]].filter(([k,t])=>t&&k!==b.tab);
   $('oth').hidden=!L.length;$('oth').innerHTML=L.map(([k,t])=>`<button data-t="${k}"><small>Also in this box</small><span>${t}</span></button>`).join('');
 }
+let sameO=null; // the box whose list of same prices is open
 function same(){
   const s=cur.p==null?[]:live().filter(x=>x.id!==cur.id&&x.p===cur.p),el=$('same');
   el.hidden=!s.length||Date.now()-cur.c>36e5;
-  if(!el.hidden)el.innerHTML=`Price ${f(cur.p,3)} already has a box. Add to it?<br>`+s.slice(0,4).map(x=>`<button data-join="${esc(x.id)}"><bdi>${esc(x.n)||'No name'}</bdi>, ${f(calc(x).met)} m</button>`).join('');
+  if(el.hidden)return;const on=sameO===cur.id;
+  el.innerHTML=`<button type="button" class="smh" data-same aria-expanded="${on}"><span>Price ${f(cur.p,3)} already has ${s.length===1?'a box':s.length+' boxes'}</span>${ico('M6 9l6 6 6-6')}</button>${on?`<p>Tap a box to add this one to it.</p><div class="sml">${s.map(x=>`<button data-join="${esc(x.id)}"><bdi>${esc(x.n)||'No name'}</bdi>, ${f(calc(x).met)} m</button>`).join('')}</div>`:''}`;
 }
 function changed(tick){if(!tick)cur.cm=cur.ca=false;save(cur);parts();patch(cur)}
 function readW(){
@@ -528,6 +534,7 @@ const nxt={n:()=>$('p').focus(),p:()=>$(cur.tab==='w'?(cur.sm?'wk':'sm'):F[cur.t
 $('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&nxt[e.target.id]){e.preventDefault();nxt[e.target.id]()}});
 $('in').addEventListener('click',e=>{
   const al=e.target.closest('[data-all]');if(al){const id=al.dataset.all;allOpen.has(id)?allOpen.delete(id):allOpen.add(id);if(listN[id])listN[id].s=1e6;parts();return}
+  if(e.target.closest('[data-same]')){sameO=sameO===cur.id?null:cur.id;same();$('same').querySelector('[data-same]').focus({preventScroll:true});return}
   const g=s=>e.target.closest(s),t=g('[data-t]'),a=g('[data-add]'),r=g('[data-rem]'),c=g('[data-k]'),j=g('[data-join]');
   if(t){if(!flush())return;cur.tab=t.dataset.t;LS.set('sb.tab',cur.tab);if(used(cur))save(cur);fill();if(cur[cur.tab].length&&matchMedia('(pointer:coarse)').matches)document.activeElement.blur();else{$(cur.tab==='w'&&!cur.sm?'sm':F[cur.tab][0]).focus();sight()}}
   if(a)add(a.dataset.add);
