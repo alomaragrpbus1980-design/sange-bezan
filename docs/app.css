@@ -234,7 +234,7 @@ dialog{border:1px solid var(--thin);border-radius:18px;padding:20px;box-shadow:0
 .back .lkb{margin-inline-start:auto!important}#st4{margin:0 0 12px;padding:8px 16px;font-weight:700;font-size:18px;background:#ffd34d;color:#2b1d00;border-radius:12px}#st4:empty{display:none}
 @media(max-width:420px){#sbar{font-size:18px}}@media(min-width:900px){#sbar{font-size:22px}.open .ed{top:auto}}
 .sbig{font-size:19px;font-weight:700;color:var(--red)}.sbig.ok1{color:#0b7a3e}html[data-mode=dark] .sbig.ok1{color:#5fd08f}.sos{display:grid;gap:10px;margin-top:14px}.sos button{min-height:50px;width:100%}
-.lastc.wideq{width:100%;margin:0 0 16px}.box~.lastc,#body>.lastc{margin-bottom:12px}
+.lastc.wideq{width:100%;margin:0 0 16px}
 @media(max-width:899px){.lastc.wideq{width:calc(100% - 24px);margin:0 12px 16px}}
 .cx i{font-style:normal;color:var(--soft)}.cx .was{text-decoration:line-through;color:var(--soft)}.cx .now{font-weight:700}
 .app.sbon{--sb:calc(48px + env(safe-area-inset-top))}.app:not(.sbon) #sbar{display:none}
@@ -259,3 +259,10 @@ dialog{border:1px solid var(--thin);border-radius:18px;padding:20px;box-shadow:0
 .eye .sl{display:none}.hid .eye .sl{display:block}.back .eye span{display:none}
 @media(min-width:900px){.back .eye{display:flex;align-items:center;gap:8px}.back .eye .ic{margin:0}.back .eye span{display:inline;font-size:15px;margin:0;padding:0;font-weight:700}}
 .hid #sprofit:not(:focus){-webkit-text-security:disc}.notot .eye{display:none!important}
+.back{container-type:inline-size}.back #lastb{display:flex;flex:0 1 auto;align-items:center;gap:8px;width:auto;min-width:44px;max-width:380px;min-height:44px;margin:0;margin-inline-start:auto;padding:0 10px;border:0;border-radius:10px;box-shadow:none;background:none;color:inherit;font-weight:400}.back #lastb:hover{background:var(--tint)}.back #lastb .ic{flex:none;width:22px;height:22px;color:inherit}
+.back #lastb span{display:block;margin:0;padding:0;font-size:14px;line-height:1.35;text-align:start}.back #lastb b,.back #lastb small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.back #lastb small{font-size:12.5px;color:var(--soft)}
+.back #lastb:not([hidden])~#st2{margin-inline-start:0}.back #up{flex:none}
+@container (max-width:429px){.back .eye span{display:none}.back .lkb{padding:0 4px!important}.back .state#st2{min-width:36px}}
+@container (max-width:539px){.back #lastb{flex:none;padding:0 11px}.back #lastb span{display:none}}
+.back .lkb{flex:none}@media(min-width:900px){.back:has(#lastb:not([hidden])){gap:4px}}
+.back #lastb b{color:inherit}@media(max-width:899px){.back #lastb small{color:var(--onb)}.back #lastb:hover{background:none}}

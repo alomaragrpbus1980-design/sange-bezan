@@ -400,7 +400,7 @@ function draw(){
     const a=found(),v=num(q);
     h=a.length?`<div class="grid">${a.map(card).join('')}</div>`:!all.length?`<div class="empty"><h2>Start your first box</h2><p>Type the fabric name, the price and the metres. Press Next box to go on.</p><button class="pri" data-do="new">New box</button></div>`:q?`<div class="empty"><h2>No box found</h2><p>Nothing matches “<bdi>${esc(q)}</bdi>”.</p><button class="pri" data-do="q">New box with this ${v===v?'price':'name'}</button></div>`:`<div class="empty"><h2>All boxes are checked</h2></div>`;
   }
-  $('body').innerHTML=(q||cur&&innerWidth<900?'':lastH())+h;
+  $('body').innerHTML=h;lastUp();
 }
 function patch(b){ // while typing, change only what moved
   const e=$('body').querySelector(`[data-id="${b.id}"]`);
@@ -658,7 +658,7 @@ function render(){
   const pg=$('pg'),a=document.activeElement,keep=pg.contains(a)&&a.id?{i:a.id,s:a.selectionStart,e:a.selectionEnd}:null,sc=pg.querySelector('.scroll')?.scrollTop||0,vals=Object.fromEntries([...pg.querySelectorAll('[data-keep]')].map(e=>[e.id,e.value]));
   pg.innerHTML=(locked()?lockPage:page.startsWith('h-')?shareH:isPt(page)?partH:PG[page]||listH)();
   if(render.p===page){for(const i in vals)if($(i))$(i).value=vals[i];pg.querySelector('.scroll').scrollTop=sc;if(keep&&$(keep.i)){$(keep.i).focus();try{$(keep.i).setSelectionRange(keep.s,keep.e)}catch{}}}
-  render.p=page;status();
+  render.p=page;lastUp();status();
 }
 // ---- moving around: the phone's own Back key follows the same way
 const trail=[];let after=null;
@@ -770,7 +770,12 @@ const WT={add:'Added',chg:'Changed',del:'Removed',gadd:'New godam',gdel:'Godam d
 const agoT=t=>{const m=Math.floor((Date.now()-t)/6e4),h=new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});return m<1?'just now':m<60?m+' min ago':dayOf(t)===dayOf()?'today '+h:dayOf(t)===dayOf(Date.now()-864e5)?'yesterday '+h:new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' '+h};
 const chT=(e,max=99)=>{const c=e.c||[];return`<b class="w${e.w}">${WT[e.w]}: <bdi>${esc(e.n)}</bdi></b>${e.x?`<span class="cx"><bdi>${esc(e.x)}</bdi></span>`:''}${c.slice(0,max).map(([l,a,b])=>`<span class="cx"><i>${esc(l)}${a==null?'':':'}</i> ${a==null?'':b==null?`<bdi>${esc(a)}</bdi>`:`<bdi class="was">${esc(a)}</bdi> → <bdi class="now">${esc(b)}</bdi>`}</span>`).join('')}${c.length>max?`<span class="cx">and ${c.length-max} more, tap to see</span>`:''}`};
 const chG=e=>{const g=e.g&&boxes.get(e.g);return g&&!e.w.startsWith('g')?'Godam '+esc(g.n)+', ':''};
-const lastH=()=>{const e=locked()?null:changes()[0];return e?`<button class="lastc" data-a="last">${ico(STEP.back[3])}<span><small>Last change, ${chG(e)}${agoT(e.at)}</small>${chT(e,3)}</span><i aria-hidden="true">›</i></button>`:''};
+// the last change sits in the top bar, so the page keeps its room. On a narrow bar only the clock shows.
+function lastUp(){
+  const b=$('lastb'),e=locked()||TOP.includes(page)||['count','fabric','history','back'].includes(page)||isPt(page)?null:changes()[0];b.hidden=!e;if(!e)return;
+  const c=e.c?.[0],x=e.x||(c?c[0]+(c[1]==null?'':': '+(c[2]==null?c[1]:c[1]+' → '+c[2]))+(e.c.length>1?', and '+(e.c.length-1)+' more':''):'');
+  b.innerHTML=`${ico(STEP.back[3])}<span><b class="w${e.w}">${WT[e.w]}: <bdi>${esc(e.n.replace(/, price [\d.,]+$/,''))}</bdi></b><small>${chG(e)}${agoT(e.at)}${x?' · <bdi>'+esc(x)+'</bdi>':''}</small></span>`;b.title='Last changes';b.setAttribute('aria-label','Last changes. '+WT[e.w]+': '+e.n);
+}
 function lastAsk(){
   const d=$('dlg'),C=changes(),alive=e=>{if(page==='shop')return!!e.r&&!!boxes.get(e.r)&&!boxes.get(e.r).del;if(e.g)return!!boxes.get(e.g)&&!boxes.get(e.g).del&&(!e.r||boxes.get(e.g).rows.some(r=>r.i===e.r));return!!e.r&&!!lineEl(e.r)};
   d.innerHTML=`<h2>Last changes</h2><p>The newest is on top. Tap one to go to it.</p><div class="cls chs">${C.map((e,n)=>`<button data-n="${n}"${alive(e)?'':' disabled'}><small>${chG(e)}${agoT(e.at)}${e.dv?', on the '+esc(e.dv):''}</small>${chT(e)}</button>`).join('')}</div><div class="acts"><button id="dno">Close</button></div>`;
@@ -797,7 +802,7 @@ function rowsH(D,d){
   return rs.length?`<p class="note tip">Tap a line to change, rename or remove it.${page==='cash'?' You can keep every place, or only one total.':''}</p><table class="c${cols.length+1}"><thead><tr>${cols.map(c=>`<th class="b">${c[1]}</th>`).join('')}<th class="b">${D.v||'AED'}</th></tr></thead><tbody>${h}</tbody></table>`:`<div class="empty"><h2>${q?'Nothing found':'Nothing here yet'}</h2><p>${q?'Try another name.':'Type the first line above and press Add. The total adds up by itself.'}</p></div>`;
 }
 const searchH=n=>n>8||gq?`<div class="pad"><input id="gq" type="search" placeholder="Find by name" aria-label="Find by name" value="${esc(gq)}"></div>`:'';
-function listH(){const D=def(),d=ldoc();return head(sName(page),D.opt?null:vsum(d))+`<div class="scroll">${lastH()}${formH(D,d)}${D.m||page==='bank'?'':searchH(d.rows.length)}${page==='bank'?bankH(d):rowsH(D,d)}${D.up?`<div class="pad"><h2>Files</h2>${filesH(d.files,'doc','Upload a file')}</div>`:''}</div>`}
+function listH(){const D=def(),d=ldoc();return head(sName(page),D.opt?null:vsum(d))+`<div class="scroll">${formH(D,d)}${D.m||page==='bank'?'':searchH(d.rows.length)}${page==='bank'?bankH(d):rowsH(D,d)}${D.up?`<div class="pad"><h2>Files</h2>${filesH(d.files,'doc','Upload a file')}</div>`:''}</div>`}
 function bankH(d){
   return d.rows.length?d.rows.map(r=>`<section class="bk"><div><button class="nm t" data-r="${esc(r.i)}"><bdi>${esc(r.a)||'No name'}</bdi><small>Change name or balance</small></button><b>${f(r.v)}</b></div>${filesH(r.files,'bank:'+r.i,'Upload statement')}</section>`).join(''):`<div class="empty"><h2>Add your first bank</h2><p>Write the bank name and the closing balance, then press Add. After that you can upload its statement as PDF, Excel or a photo.</p></div>`;
 }
@@ -805,7 +810,7 @@ function tableH(){
   const tb=(H,R,c)=>`<table class="c${H.length}"><thead><tr>${H.map(h=>`<th class="${c}">${h}</th>`).join('')}</tr></thead><tbody>${R.map(r=>`<tr>${r.map((c,i)=>`<td>${i?c==null?'':f(c,3):`<bdi>${esc(c)}</bdi>`}</td>`).join('')}</tr>`).join('')}</tbody></table>`,x=tables(page)[0];
   if(page==='fabric')return tabsH()+head(x.t,x.v)+`<div class="scroll">${x.rows.length?tb(x.head,x.rows,'b'):'<div class="empty"><h2>Nothing here yet</h2><p>Your fabric boxes show here.</p></div>'}</div>`;
   const d=list('discx'),B=boxOff();
-  return tabsH()+head(x.t,x.v)+`<div class="scroll">${lastH()}<p class="note tip">This list is for information. The fabric discounts are already out of the box totals.</p>
+  return tabsH()+head(x.t,x.v)+`<div class="scroll"><p class="note tip">This list is for information. The fabric discounts are already out of the box totals.</p>
   <div class="side1 owe d1"><h2>1. Fabric discounts</h2><b>${mo(sum(B.map(r=>r[3])))}</b></div>${B.length?tb(['Fabric','Metres','Price','AED'],B,'lt'):'<p class="note tip">What you take off in a box comes here by itself.</p>'}
   <div class="side1 owe"><h2>2. Other discounts</h2><b>${mo(vsum(d))}</b></div><p class="note tip">Invoices you reduced, or any discount that is not from a box. You write these yourself.</p>${formH(LISTS.discx,d)}${d.rows.length?rowsH(LISTS.discx,d):''}</div>`;
 }
@@ -813,7 +818,7 @@ const gcur=()=>{const g=godams();return g.find(x=>x.id===god)||g[0]};
 function godH(){
   const g=gcur(),all=godams(),e=g&&ed2?g.rows.find(r=>r.i===ed2):null;if(!g)return head(sName('godams'),0)+`<div class="scroll"><div class="empty"><h2>Make your first godam</h2><p>Give it a name. Then type the rolls, or bring in your Excel or PDF file.</p><button class="pri" data-a="gnew">New godam</button></div></div>`;
   const v=num(gq),q=gq.toLowerCase(),rs=g.rows.filter(r=>!q||r.n.toLowerCase().includes(q)||r.p===v);
-  return head(sName('godams'),godT())+`<div class="tabsg">${all.map(x=>`<button data-g="${esc(x.id)}" aria-pressed="${x===g}"><bdi>${esc(x.n)}</bdi></button>`).join('')}<button data-a="gnew">New godam</button></div><div class="scroll">${lastH()}
+  return head(sName('godams'),godT())+`<div class="tabsg">${all.map(x=>`<button data-g="${esc(x.id)}" aria-pressed="${x===g}"><bdi>${esc(x.n)}</bdi></button>`).join('')}<button data-a="gnew">New godam</button></div><div class="scroll">
   <div class="pad"><h2><bdi>${esc(g.n)}</bdi>: ${mo(gsum(g))}</h2><div class="acts"><button class="sec" data-a="gimp">Bring in Excel or PDF</button><button class="sec" data-a="gren">Rename</button><button class="del" data-a="gdel">Delete godam</button></div></div>
   <form class="form" id="gf"><label>Fabric name<input id="g_n" data-keep dir="auto" autocomplete="off" enterkeyhint="next" value="${esc(e?.n||'')}"></label><label>Price<input id="g_p" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${e?.p??''}"></label><fieldset class="rolls${gAll?' full':''}"><legend>Metres of each roll <b id="gtot"></b></legend>${[...Array(gn)].map((_,n)=>`<label><span>${n+1}</span><input id="g_r${n}" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="Roll ${n+1}" value="${pend[n]??''}"></label>`).join('')}</fieldset><div class="btns"><button class="pri">${e?'Save':'Add fabric'}</button><button type="button" class="sec minus" data-minus="g">− Sold</button><button type="button" class="sec" data-a="groll">More rolls</button>${gn>16?`<button type="button" class="sec rall" data-a="gall">${gAll?'Make it small':'Show all rolls'}</button>`:''}${e?'<button type="button" class="sec" data-a="gcan">Cancel</button><button type="button" class="rem" data-a="grem">Remove fabric</button>':''}</div><p class="err" id="gerr"></p></form>
   ${searchH(g.rows.length)}${rs.length?`<p class="note tip">Tap a fabric to change its rolls.</p><table class="c4"><thead><tr><th class="b">Fabric</th><th class="b rc">Rolls</th><th class="b">Price</th><th class="b">Metres</th><th class="b">AED</th></tr></thead><tbody>${rs.map(r=>`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}"><td><button class="nm"><bdi>${esc(r.n)}</bdi></button>${r.m.length>1?`<small class="rs">${runs(r.m,' rolls')}</small>`:''}</td><td class="rc">${r.m.length>1?runs(r.m,' rolls'):r.m.length?'1 roll':''}</td><td>${f(r.p||0,3)}</td><td>${f(gm(r))}</td><td>${f(gv(r))}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><p>${q?'Nothing found.':'No fabric in this godam yet.'}</p></div>`}</div>`;
@@ -840,7 +845,7 @@ function gsumUp(){const o=rollIn().map(i=>metres(i.value)||[]).flat(),n=plus(o).
 // ---- result first, the calculation behind it
 function finH(){
   const d=final(),T=fT(d),D=decT(),part=(k,t,v,c)=>`<div class="side1 ${c}"><h2>${t}</h2><b data-t="${k}">${mo(v)}</b></div>${d[k].map(r=>`<div class="fin" data-l="${k}" data-i="${esc(r.i)}"><input id="fa_${esc(r.i)}" class="a" dir="auto" aria-label="Line name" value="${esc(r.a)}" autocomplete="off">${isAuto(r.s)?`<output class="v" data-auto="${r.s}">${f(lv(r))}</output>`:`<input id="fv_${esc(r.i)}" class="v" inputmode="decimal" aria-label="Amount for ${esc(r.a)}" value="${r.v==null?'':f(r.v)}" autocomplete="off">`}<button class="x" data-a="fdel" aria-label="Remove ${esc(r.a)}">×</button>${r.s?`<div class="src">${srcH(r)}</div>`:''}</div>`).join('')}<div class="pad"><button class="sec" data-a="fadd" data-k="${k}">Add a line</button></div>`;
-  return`<div class="scroll"><section class="hero"><h1><bdi>${esc(sName('final'))}</bdi> ${Y}</h1><p>AED</p><div class="res" data-t="r">${mo(T.r)}</div><div class="two"><p>What we have<b data-t="have">${mo(T.h)}</b></p><p>What we owe<b data-t="owe">${mo(T.o)}</b></p></div><div class="ratio" aria-hidden="true">${ratio(T)}</div></section>${lastH()}
+  return`<div class="scroll"><section class="hero"><h1><bdi>${esc(sName('final'))}</bdi> ${Y}</h1><p>AED</p><div class="res" data-t="r">${mo(T.r)}</div><div class="two"><p>What we have<b data-t="have">${mo(T.h)}</b></p><p>What we owe<b data-t="owe">${mo(T.o)}</b></p></div><div class="ratio" aria-hidden="true">${ratio(T)}</div></section>
   <div class="pad acts"><button class="pri" data-a="calc" aria-expanded="${calcO}">${calcO?'Hide the calculation':'Show the calculation'}</button><button class="sec" data-go="share">Share the profit</button><button class="sec" data-exp="final">Download</button></div>
   ${calcO?`<section class="dq"><h2><bdi>${esc(sName('decor'))}</bdi></h2><div class="add"><label>Take off this year (${Y})<input id="doff" inputmode="decimal" autocomplete="off" value="${D.now?f(D.now):''}"></label><div class="left">Left<b id="dleft">${f(D.l)}</b></div></div><p class="err" id="derr2"></p></section>${part('have','What we have',T.h,'')}${part('owe','What we owe',T.o,'owe')}<div class="end">What we have minus what we owe<strong data-t="r">${mo(T.r)}</strong></div>`:''}</div>`;
 }
@@ -855,7 +860,7 @@ function setOff(v){
 function decLines(){const F=final(),D=decT();let ch=false;for(const[k,s,a,v]of[['have','decor:paid','Decor paid',D.p],['owe','decor:off','Decor taken off',D.o]])if(v&&!F[k].some(r=>r.s===s)){F[k].push({i:rid(),a,s,v:null});ch=true}if(ch)save(F);return ch}
 function decH(){
   const d=decor(),DY=years()[0]||new Date().getFullYear(),D=(()=>{const p=upTo(d.rows,DY),o=upTo(d.offs,DY);return{p,o,l:r2(p-o)}})(),tb=(k,a,t,none)=>`<section class="dc"><h2>${t}</h2>${a.length?`<table><tbody>${[...a].sort((x,y)=>x.y-y.y).map(r=>`<tr><td><bdi>${esc(r.a||(k==='offs'?'Taken off':'Paid'))}</bdi></td><td>${r.y}</td><td>${k==='offs'?'− ':''}${f(r.v)}</td><td><button class="x" data-a="dcdel" data-k="${k}" data-i="${esc(r.i)}" aria-label="Remove">×</button></td></tr>`).join('')}</tbody></table>`:`<p class="note">${none}</p>`}<form class="form dcf" data-k="${k}"><label>${k==='offs'?'Note':'What for'}<input id="d_a_${k}" data-keep dir="auto" autocomplete="off"></label>${yearSel('d_y_'+k,DY)}<label>Amount<input id="d_v_${k}" data-keep inputmode="decimal" autocomplete="off"></label><button class="pri">${k==='offs'?'Take off':'Add'}</button><p class="err" id="d_e_${k}"></p></form></section>`;
-  return head(sName('decor'),null)+`<div class="scroll"><div class="bal"><p>Paid<b>${mo(D.p)}</b></p><i aria-hidden="true">−</i><p>Taken off<b>${mo(D.o)}</b></p><i aria-hidden="true">=</i><p>Left in ${DY}<b>${mo(D.l)}</b></p></div>${lastH()}${tb('rows',d.rows,'What we paid','Write what the shop paid for decor, for example 100,000.')}${tb('offs',d.offs||[],'What we took off each year','Nothing taken off yet. You can also do it on the Result page.')}</div>`;
+  return head(sName('decor'),null)+`<div class="scroll"><div class="bal"><p>Paid<b>${mo(D.p)}</b></p><i aria-hidden="true">−</i><p>Taken off<b>${mo(D.o)}</b></p><i aria-hidden="true">=</i><p>Left in ${DY}<b>${mo(D.l)}</b></p></div>${tb('rows',d.rows,'What we paid','Write what the shop paid for decor, for example 100,000.')}${tb('offs',d.offs||[],'What we took off each year','Nothing taken off yet. You can also do it on the Result page.')}</div>`;
 }
 
 // ================= light, dark and colours: chosen per device =================
@@ -880,7 +885,7 @@ const vs=a=>r2(sum(a.map(r=>r.v)));
 const ava=n=>`<span class="av" aria-hidden="true">${esc([...(n||'?').trim()][0]||'?')}</span>`;
 function peopleH(){
   const P=people().rows,D=LISTS.people;
-  return head('Partners',null)+`<div class="scroll">${lastH()}${formH(D,people())}${P.length?`<p class="note tip">Tap a partner to change what they have and see every share they were given.</p><div class="pts">${P.map(p=>{const g=given(p.i);return`<button class="pt1" data-go="p-${esc(p.i)}">${ava(p.a)}<span><bdi>${esc(p.a)||'No name'}</bdi><small>${[p.v!=null?f(p.v)+'% share':'',p.cap!=null?'AED '+f(p.cap)+' in the shop':''].filter(Boolean).join(', ')||'Share not written yet'}</small></span><span class="gv"><small>Given</small><b>${f(vs(g))}</b></span><i aria-hidden="true">›</i></button>`}).join('')}</div>`:'<div class="empty"><h2>No partners yet</h2><p>Write a name above and press Add.</p></div>'}</div>`;
+  return head('Partners',null)+`<div class="scroll">${formH(D,people())}${P.length?`<p class="note tip">Tap a partner to change what they have and see every share they were given.</p><div class="pts">${P.map(p=>{const g=given(p.i);return`<button class="pt1" data-go="p-${esc(p.i)}">${ava(p.a)}<span><bdi>${esc(p.a)||'No name'}</bdi><small>${[p.v!=null?f(p.v)+'% share':'',p.cap!=null?'AED '+f(p.cap)+' in the shop':''].filter(Boolean).join(', ')||'Share not written yet'}</small></span><span class="gv"><small>Given</small><b>${f(vs(g))}</b></span><i aria-hidden="true">›</i></button>`}).join('')}</div>`:'<div class="empty"><h2>No partners yet</h2><p>Write a name above and press Add.</p></div>'}</div>`;
 }
 function partH(){
   const p=ptn();if(!p)return peopleH();
@@ -931,7 +936,7 @@ function shRows(y){ // every partner has a line, even before anything is typed
 const shBal=y=>{const p=profitOf(y)||0,s=vsum(shareD(y));return{p,s,l:r2(p-s)}};
 function shareH(){
   const y=pyear(),d=shareD(y),B=shBal(y),rs=shRows(y),P=people().rows,own1=years().includes(y);
-  return head((page==='share'?sName('share'):'Profit and shares')+' '+y,null)+`<div class="scroll"><div class="bal"><p>Profit<b id="sb_p">${mo(B.p)}</b></p><i aria-hidden="true">−</i><p>Shared<b id="sb_s">${mo(B.s)}</b></p><i aria-hidden="true">=</i><p>Left<b id="sb_l">${mo(B.l)}</b></p></div>${lastH()}
+  return head((page==='share'?sName('share'):'Profit and shares')+' '+y,null)+`<div class="scroll"><div class="bal"><p>Profit<b id="sb_p">${mo(B.p)}</b></p><i aria-hidden="true">−</i><p>Shared<b id="sb_s">${mo(B.s)}</b></p><i aria-hidden="true">=</i><p>Left<b id="sb_l">${mo(B.l)}</b></p></div>
   <div class="pad pf"><label>Profit of ${y}<input id="sprofit" inputmode="decimal" autocomplete="off" value="${d.profit==null?'':f(d.profit)}" placeholder="${own1?mo(resultOf(y)):''}"></label><p class="note">${own1?'Empty means the result of the year. Write another amount if you share less or more.':'Write the profit of this year.'}</p><p class="err" id="sperr"></p>
   <div class="acts">${P.length>1&&B.p>0?`<button class="sec" data-a="split">${P.every(p=>p.v>0)?'Split by each share':'Split equally'}</button>`:''}<button class="sec" data-a="spay">Add another payment</button>${P.length?'':'<button class="pri" data-go="people">Add your partners</button>'}${page!=='share'&&!own1?`<button class="del" data-a="pastdel">Delete ${y}</button>`:''}</div></div>
   <div class="shs">${rs.map(r=>{const p=P.find(p=>p.i===r.w);return payH(y,r,`<div class="shh">${p?`<h2><bdi>${esc(p.a)}</bdi>${p.v?`<small>${f(p.v)}%</small>`:''}</h2>`:`<label>Name<input id="sn_${esc(r.i)}" data-sf="n" dir="auto" autocomplete="off" value="${esc(r.n||'')}"></label>`}${p?`<button data-go="p-${esc(p.i)}" class="lnk">Open</button>`:''}${r.virt?'':`<button class="x" data-a="srem" aria-label="Remove this payment">×</button>`}</div>`)}).join('')}</div></div>`;
