@@ -416,7 +416,7 @@ function clearFields(){for(const k in F){F[k].forEach(i=>$(i).value='');$('e'+k)
 function put(i,v){if(document.activeElement!==$(i))$(i).value=v??''}
 function fill(){
   put('n',cur.n);put('p',cur.p);put('sm',cur.sm);put('sk',cur.sk);put('rw',wt.rw);put('pwt',wt.pw);
-  document.querySelectorAll('[data-t]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.t===cur.tab));
+  document.querySelectorAll('#tabs [data-t]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.t===cur.tab));
   $('pm').hidden=cur.tab!=='m';$('pw').hidden=cur.tab!=='w';$('pa').hidden=cur.tab!=='a';
   parts();
 }
@@ -435,7 +435,7 @@ function parts(){
   for(const k in F){const on=edit?.k===k;document.querySelector(`[data-rem="${k}"]`).hidden=!on;document.querySelector(`[data-add="${k}"]`).textContent=on?'Save':k==='d'?'Take off':'Add'}
   longList('cm',b.m.length,plus(b.m).length+(plus(b.m).length===1?' roll, ':' rolls, ')+f(sum(b.m))+' m',8);
   longList('cw',b.w.length,b.w.length+' weighings, '+f(sum(b.w.map(net)))+' kg',3);longList('ca',b.a.length,b.a.length+' amounts, AED '+f(sum(b.a)),6);longList('cd',$('cd').children.length,$('cd').children.length+' discounts',6);
-  same();
+  other();same();
 }
 // many numbers in one box: the list stays small and scrolls inside itself with the newest in sight, so the input never moves away
 const listN={},allOpen=new Set();
@@ -446,9 +446,20 @@ function longList(id,n,t,few){
   el.classList.toggle('many',many&&!full);h.hidden=!many;h.innerHTML=many?`<b>${t}</b><button type="button" class="lnk" data-all="${id}" aria-expanded="${full}">${full?'Make it small':'Show all'}</button>`:'';
   const on=el.querySelector('.ed1');if(many&&!full){if(on)el.scrollTop=on.offsetTop-el.offsetTop-el.clientHeight/2;else el.scrollTop=!mine||n>was.n?el.scrollHeight:was.s}
   if(mine&&n===was.n+1&&el.lastElementChild)el.lastElementChild.classList.add('newest');
-  if(many&&!full&&mine&&n>was.n&&(kg?$('pw'):box).contains(document.activeElement)){ // with the keyboard open there is little room: the input goes to the top, the list right under it
-    const v=visualViewport,end=(v?v.height+v.offsetTop:innerHeight)-4,I=$('in');if(el.getBoundingClientRect().bottom>end)I.scrollTop+=box.getBoundingClientRect().top-I.getBoundingClientRect().top}
+  if(!full&&mine&&n>was.n&&(kg?$('pw'):box).contains(document.activeElement))sight();
   listN[id]={b:cur.id,n,s:el.scrollTop};el.onscroll=()=>{if(listN[id])listN[id].s=el.scrollTop};
+}
+// with the keyboard open there is little room: the input goes to the top, so the numbers under it stay in sight
+function sight(){
+  const id={m:'cm',w:'cw',a:'ca'}[cur?.tab],el=$(id);if(!id||!el.children.length||!$(F[cur.tab][0]).closest('#pm,#pw,#pa').contains(document.activeElement))return;
+  const v=visualViewport,end=(v?v.height+v.offsetTop:innerHeight)-4,I=$('in'),box=id==='cw'?$('pw').querySelector('.k3'):el.parentNode.querySelector('.add'),r=el.getBoundingClientRect();
+  if(r.bottom>end||r.top<I.getBoundingClientRect().top+box.offsetHeight-20)I.scrollTop+=box.getBoundingClientRect().top-I.getBoundingClientRect().top;
+}
+visualViewport?.addEventListener('resize',()=>{if(cur)sight()});
+// what this box has under the other two buttons, so nothing seems gone
+function other(){
+  const b=cur,L=[['m',b.m.length&&'Metres: '+runs(b.m)],['w',b.w.length&&'Kg: '+b.w.map(w=>f(net(w))).join(' + ')],['a',b.a.length&&'Whole amount: '+b.a.map(x=>f(x)).join(' + ')]].filter(([k,t])=>t&&k!==b.tab);
+  $('oth').hidden=!L.length;$('oth').innerHTML=L.map(([k,t])=>`<button data-t="${k}"><small>Also in this box</small><span>${t}</span></button>`).join('');
 }
 function same(){
   const s=cur.p==null?[]:live().filter(x=>x.id!==cur.id&&x.p===cur.p),el=$('same');
@@ -518,7 +529,7 @@ $('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&nxt[e
 $('in').addEventListener('click',e=>{
   const al=e.target.closest('[data-all]');if(al){const id=al.dataset.all;allOpen.has(id)?allOpen.delete(id):allOpen.add(id);if(listN[id])listN[id].s=1e6;parts();return}
   const g=s=>e.target.closest(s),t=g('[data-t]'),a=g('[data-add]'),r=g('[data-rem]'),c=g('[data-k]'),j=g('[data-join]');
-  if(t){if(!flush())return;cur.tab=t.dataset.t;LS.set('sb.tab',cur.tab);if(used(cur))save(cur);fill();$(cur.tab==='w'&&!cur.sm?'sm':F[cur.tab][0]).focus()}
+  if(t){if(!flush())return;cur.tab=t.dataset.t;LS.set('sb.tab',cur.tab);if(used(cur))save(cur);fill();if(cur[cur.tab].length&&matchMedia('(pointer:coarse)').matches)document.activeElement.blur();else{$(cur.tab==='w'&&!cur.sm?'sm':F[cur.tab][0]).focus();sight()}}
   if(a)add(a.dataset.add);
   const d2=g('[data-dm2]');if(d2){if(!add('d',true))return;dm=d2.dataset.dm2;parts();$('id').focus()}
   if(c){

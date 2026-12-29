@@ -266,3 +266,4 @@ dialog{border:1px solid var(--thin);border-radius:18px;padding:20px;box-shadow:0
 @container (max-width:539px){.back #lastb{flex:none;padding:0 11px}.back #lastb span{display:none}}
 .back .lkb{flex:none}@media(min-width:900px){.back:has(#lastb:not([hidden])){gap:4px}}
 .back #lastb b{color:inherit}@media(max-width:899px){.back #lastb small{color:var(--onb)}.back #lastb:hover{background:none}}
+#oth{display:grid;gap:6px;margin:0 0 10px}#oth button{display:block;width:100%;text-align:start;padding:6px 12px;min-height:44px;border:1px dashed var(--rule);border-radius:10px;font-size:15px;line-height:1.35}#oth small{display:block;color:var(--soft);font-size:13px}#oth span{display:block;max-height:2.7em;overflow:hidden;overflow-wrap:anywhere}
