@@ -73,8 +73,8 @@ const onIt=w=>['r','p','q'].map(k=>w[k]?', '+kinds(w[k],k):'').join('');
 const rollsT=m=>{const g=sold(m),t=runs(plus(m))+' m'+(g.length?g.map(x=>' − '+f(x)).join('')+' m sold':'');const n=plus(m).length;return n>1?(t.length<50?t:f(sum(m))+' m')+' ('+n+' rolls)':t},kgT=w=>f(w.k)+' kg'+onIt(w)+(w.x!=null?', fabric '+f(w.x)+' kg':'');
 const listD=d=>d.k==='list'?LISTS[d.l]:LISTS[d.k]||{f:[['a','Name'],['b','Note'],['d','Date']]};
 // the exact thing, in the words you know it by
-const rowTitle=(r,d)=>isBox(d)?(r.n||'Box without a name')+(r.p!=null?', price '+f(r.p,3):''):r.m?(r.n||'No name')+(r.p?', price '+f(r.p,3):''):listD(d).m?mon(r.d)+(r.a?', '+r.a:''):rowName(r)+(d.k==='final'?(d.owe||[]).some(z=>z.i===r.i)?' (what we owe)':' (what we have)':d.k==='share'?', share of '+d.sy:d.k==='decor'&&r.y?', '+r.y:d.l==='staff'&&r.o?', took money':d.l==='left'?r.o?', paid to them':', profit of '+r.y:'');
-const rowText=(r,d)=>isBox(d)?[r.m.length?rollsT(r.m):'',r.w.map(kgT).join(' + '),r.a.length?'amount '+r.a.map(x=>f(x)).join(' + '):'','total AED '+f(calc(r).total)].filter(Boolean).join(', '):r.m?(r.m.length?rollsT(r.m)+', ':'')+'total AED '+f(gv(r)):[unit(d,r.v),...listD(d).f.filter(([k])=>k==='b'||k==='mn'||k==='d'&&!listD(d).m).map(([k,l])=>r[k]?l+' '+r[k]:''),d.l==='staff'&&r.b||''].filter(Boolean).join(', ');
+const rowTitle=(r,d)=>isBox(d)?(r.n||'Box without a name')+(r.p!=null?', price '+f(r.p,3):''):r.m?(r.n||'No name')+(r.p?', price '+f(r.p,3):''):listD(d).m?mon(r.d)+(r.a?', '+r.a:''):rowName(r)+(d.k==='final'?(d.owe||[]).some(z=>z.i===r.i)?' (what we owe)':' (what we have)':d.k==='share'?', share of '+d.sy:d.k==='decor'&&r.y?', '+r.y:d.l==='staff'&&r.o?r.v<0?', added to the salary':', took money':d.l==='left'?r.o?', paid to them':', profit of '+r.y:'');
+const rowText=(r,d)=>isBox(d)?[r.m.length?rollsT(r.m):'',r.w.map(kgT).join(' + '),r.a.length?'amount '+r.a.map(x=>f(x)).join(' + '):'','total AED '+f(calc(r).total)].filter(Boolean).join(', '):r.m?(r.m.length?rollsT(r.m)+', ':'')+'total AED '+f(gv(r)):[unit(d,r.o&&r.v<0?-r.v:r.v),...listD(d).f.filter(([k])=>k==='b'||k==='mn'||k==='d'&&!listD(d).m).map(([k,l])=>r[k]?l+' '+r[k]:''),d.l==='staff'&&r.d?dayT(r.d):'',d.l==='staff'&&r.b||''].filter(Boolean).join(', ');
 // which one of a row of numbers was changed, added or removed
 function partDiff(a,b,name,t){
   a=(a||[]).slice(0,300);b=(b||[]).slice(0,300);const n=a.length,m=b.length,S=(x,y)=>JSON.stringify(x)===JSON.stringify(y),L=Array.from({length:n+1},()=>new Uint16Array(m+1)),out=[];
@@ -98,7 +98,7 @@ function rowDiff(o,n,d){
     else{if(o.m?.length!==n.m?.length||sold(n.m).length)add('All metres',M(gm(o)),M(gm(n)));add('Total','AED '+f(gv(o)),'AED '+f(gv(n)))}
   }else{
     const D=listD(d),lb=k=>D.f.find(z=>z[0]===k)?.[1];
-    add(d.k==='final'?'Name of the line':lb('a')||'Name',o.a,n.a);add(d.k==='people'?'Share':D.v||'Amount',unit(d,o.v),unit(d,n.v));
+    add(d.k==='final'?'Name of the line':lb('a')||'Name',o.a,n.a);add(d.k==='people'?'Share':n.o?'Amount':D.v||'Amount',unit(d,o.v),unit(d,n.v));if(n.o&&d.l==='staff')add('Note',o.b,n.b);
     add('Money in the shop',o.cap==null?'':'AED '+f(o.cap),n.cap==null?'':'AED '+f(n.cap));add(lb('b')||'Note',o.b,n.b);add(lb('d')||'Date',mon(o.d),mon(n.d));add('How many months',o.mn&&f(o.mn),n.mn&&f(n.mn));add('Paid by',o.how,n.how);add('Cheque number',o.no,n.no);
   }
   const F0=new Map((o.files||[]).map(x=>[x.i,x])),F1=new Map((n.files||[]).map(x=>[x.i,x]));for(const x of F1.values())if(!F0.has(x.i))out.push(['File added',x.n]);for(const x of F0.values())if(!F1.has(x.i))out.push(['File removed',x.n]);
@@ -637,7 +637,7 @@ const LISTS={
   bank:{f:[['a','Bank name']],v:'Closing balance'},
   discx:{f:[['a','Name']]},
   rent:{f:[['a','What for'],['d','First month'],['mn','How many months']],m:1,v:'Amount paid'},
-  staff:{f:[['a','Name']],v:'Salary for the whole year'},
+  staff:{f:[['a','Name']],v:'Salary for the whole year',opt:1},
   left:{f:[['a','Name'],['b','Note']]}
 };
 // name, short description, Farsi name, icon
@@ -661,7 +661,7 @@ const STEP={
   decor:['Decor','What we paid, and what is left after each year','دکور','M6 11V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4M4.500 10.500A2 2 0 0 1 6.500 12.500V15h11v-2.500a2 2 0 1 1 3.300 1.500L20 19H4l-.8-5a2 2 0 0 1 1.300-3.500zM6.500 19v2M17.500 19v2']
 };
 STEP.rent=['Rent paid ahead','Rent already paid for months after the year','اجاره پیش پرداخت','M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4'];
-STEP.staff=['Salaries at year end','What employees took, and what we must pay them','حقوق آخر سال','M12 4a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7M5 20c.6-4 3-5.500 7-5.500s6.400 1.500 7 5.500M18 4v5M15.500 6.500h5'];
+STEP.staff=['Salaries at year end','A file for each employee: salary, what they took, what remains','حقوق آخر سال','M12 4a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7M5 20c.6-4 3-5.500 7-5.500s6.400 1.500 7 5.500M18 4v5M15.500 6.500h5'];
 STEP.left=['Profit left in the shop','Profit of past years that partners did not take','سود برداشت نشده','M4 8h16v11H4zM4 8l3-4h10l3 4M12 11v5M9.500 13.500h5'];
 STEP.rolls=['Rolls and weight','How many rolls, their kg, with and without them','','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 12v.01'];
 STEP.notes=['Notes','Write anything now, finish it later','','M5 3h10l4 4v14H5zM15 3v4h4M8 11h8M8 14.500h8M8 18h5'];
@@ -693,7 +693,7 @@ const isAuto=s=>!!s?.startsWith('decor:');
 function srcT(k){
   if(k==='fabric')return r2(shopT()+godT());
   if(k==='decor:paid')return decT().p;if(k==='decor:off')return decT().o;if(k==='decor:last')return r2(decT().p-upTo(decor().offs,Y-1));if(k==='decor:now')return decT().now;
-  if(k==='rent')return rentT();if(k==='left')return leftR().l;if(k==='staffT')return staffR().t;if(k==='staffS')return staffR().v;
+  if(k==='rent')return rentT();if(k==='left')return leftR().l;if(k==='staffT')return staffR().t;if(k==='staffS')return staffR().v;if(k==='staffP')return staffR().they;if(k==='staffM')return staffR().we;
   if(k==='assets')return vsum(get('assets',{k:'assets',y:undefined}));
   if(k.startsWith('c-')){const d=boxes.get(k.slice(2));return d?vsum(d):0}
   const[l,row]=k.split(':'),d=list(l);return row?d.rows.find(r=>r.i===row)?.v||0:vsum(d);
@@ -703,7 +703,11 @@ const upDocs=(l,y=Y)=>[...boxes.values()].filter(d=>d.k==='list'&&d.l===l&&!d.de
 const rentOf=(r,y=Y)=>{const n=r.mn||0,at=+(r.d||'').slice(0,4)*12+ +(r.d||'').slice(5),u=Math.max(0,Math.min(n,y*12+13-at)),l=n-u;return{u,l,v:n?r2((r.v||0)*l/n):0}};
 const rentR=()=>upDocs('rent').flatMap(d=>d.rows.map(r=>({r,y:d.y,...rentOf(r)}))).filter(x=>x.y===Y||x.l>0);
 const rentT=()=>r2(sum(rentR().map(x=>x.v)));
-const staffR=()=>{const R=list('staff').rows,P=R.filter(r=>!r.o).map(p=>{const o=R.filter(r=>r.o&&r.w===p.i),t=r2(sum(o.map(r=>r.v||0)));return{p,o,t,l:r2((p.v||0)-t)}}),v=r2(sum(P.map(x=>x.p.v||0))),t=r2(sum(P.map(x=>x.t)));return{P,v,t,l:r2(v-t)}};
+// every employee has a file: the salary, what was added to it (a line below zero) and what they took
+const staffR=()=>{const R=list('staff').rows,by=new Map();for(const r of R)if(r.o){by.has(r.w)||by.set(r.w,[]);by.get(r.w).push(r)}
+  const P=R.filter(r=>!r.o).map(p=>{const o=by.get(p.i)||[],t=r2(sum(o.map(r=>Math.max(0,r.v||0)))),add=r2(sum(o.map(r=>Math.max(0,-(r.v||0)))));return{p,o,t,add,l:r2((p.v||0)+add-t)}}),S=k=>r2(sum(P.map(k)));
+  return{P,v:S(x=>(x.p.v||0)+x.add),t:S(x=>x.t),they:S(x=>Math.max(0,-x.l)),we:S(x=>Math.max(0,x.l)),l:S(x=>x.l)}};
+const isE=k=>/^e-/.test(k),emp=(k=page)=>staffR().P.find(x=>x.p.i===k.slice(2)),dayT=d=>/^\d{4}-\d\d-\d\d$/.test(d||'')?+d.slice(8)+' '+mon(d.slice(0,7)):d||'';
 const lKey=r=>r.w||'n:'+(r.a||'').trim().toLowerCase();
 function leftR(){ // what comes from the years before, what was added and paid this year, and what is left
   const M=new Map();for(const d of upDocs('left'))for(const r of d.rows){const k=lKey(r);let x=M.get(k);if(!x)M.set(k,x={k,id:r.w||r.i,n:r.a,w:r.w,open:0,ins:[],o:[]});if(d.y<Y)x.open=r2(x.open+(r.o?-1:1)*(r.v||0));else(r.o?x.o:x.ins).push(r)}
@@ -711,9 +715,15 @@ function leftR(){ // what comes from the years before, what was added and paid t
   return{P,open:S(x=>x.open),add:S(x=>sum(x.ins.map(r=>r.v||0))),paid:S(x=>sum(x.o.map(r=>r.v||0))),l:S(x=>x.l)};
 }
 // their lines on the result. A line gets its name and the total beside it; the amount is taken only with "Use it", so no result changes alone.
-const RL=[['have','rent','Rent paid ahead',/rent|اجاره/i],['have','staffT','Taken by employees from their salary'],['owe','staffS','Salaries of employees'],['owe','left','Owed to partners',/owed to partners|profit left/i]];
-function resLines(){const F=final(),st=staffR();let ch=false;for(const[k,s,a,re]of RL){if(F[k].some(r=>r.s===s)||!(s.startsWith('staff')?st.v||st.t:srcT(s)))continue;const o=re&&F[k].find(r=>!r.s&&re.test(r.a));if(o)o.s=s;else F[k].push({i:rid(),a,s,v:null});ch=true}if(ch)save(F)}
-const resLeft=()=>{const F=final();return RL.filter(([k,s,,re])=>{const t=srcT(s),l=F[k].find(r=>r.s===s)||re&&F[k].find(r=>!r.s&&re.test(r.a));return t>0&&(!l||l.v==null)}).map(x=>x[2])};
+const RL=[['have','rent','Rent paid ahead',/rent|اجاره/i],['have','staffP','Owed by employees'],['owe','staffM','Owed to employees'],['owe','left','Owed to partners',/owed to partners|profit left/i]];
+// the first way of the salaries: all they took on top, all salaries below. A line that already has its amount stays until the new way is chosen.
+const OLDL={staffP:['staffT','Taken by employees from their salary'],staffM:['staffS','Salaries of employees']},lnOf=(F,k,s)=>F[k].find(r=>r.s===s||OLDL[s]&&r.s===OLDL[s][0]),isStaff=s=>/^staff[TSPM]$/.test(s||'');
+function staffPut(F,use){for(const[k,s,a]of RL.filter(x=>isStaff(x[1]))){let l=lnOf(F,k,s);if(!l)F[k].push(l={i:rid(),a,s,v:null});if(l.s!==s){l.s=s;if(l.a===OLDL[s][1])l.a=a}if(use)l.v=srcT(s)}}
+const oldPay=F=>[...F.have,...F.owe].some(r=>(r.s==='staffT'||r.s==='staffS')&&r.v!=null);
+function resLines(){const F=final(),st=staffR();let ch=false;
+  if((st.v||st.t)&&!oldPay(F)&&RL.some(([k,s])=>isStaff(s)&&lnOf(F,k,s)?.s!==s)){staffPut(F);ch=true}
+  for(const[k,s,a,re]of RL){if(isStaff(s)||F[k].some(r=>r.s===s)||!srcT(s))continue;const o=re&&F[k].find(r=>!r.s&&re.test(r.a));if(o)o.s=s;else F[k].push({i:rid(),a,s,v:null});ch=true}if(ch)save(F)}
+const resLeft=()=>{const F=final();return RL.filter(([k,s,,re])=>{const t=srcT(s),l=lnOf(F,k,s)||re&&F[k].find(r=>!r.s&&re.test(r.a));return t>0&&(!l||l.v==null)}).map(x=>x[2])};
 const lv=r=>isAuto(r.s)?srcT(r.s):r.v||0;
 const final=()=>get(Y+'-final',{k:'final',have:HAVE.map(([a,s],i)=>({i:'h'+i,a,s:s||null,v:null})),owe:OWE.map(([a,s],i)=>({i:'o'+i,a,s:s||null,v:null}))});
 const fT=d=>{const h=r2(sum(d.have.map(lv))),o=r2(sum(d.owe.map(lv)));return{h,o,r:r2(h-o)}};
@@ -731,7 +741,7 @@ function stepD(){
   for(const k of[...keys,...AFTER])if(!rows.some(r=>r.i===k))rows.push({i:k,n:null});
   return{...d,rows};
 }
-const sName=k=>{if(TT[k])return TT[k];if(isPt(k))return ptn(k)?.a||'Partner';if(/^h-\d{4}$/.test(k))return'Profit and shares '+k.slice(2);if(PROF.includes(k)&&!BASE.includes(k))return STEP[k][0];const r=stepD().rows.find(r=>r.i===k);return r?.n||(k.startsWith('x-')?boxes.get(k.slice(2))?.n:STEP[k]?.[0])||''};
+const sName=k=>{if(TT[k])return TT[k];if(isPt(k))return ptn(k)?.a||'Partner';if(isE(k))return emp(k)?.p.a||'Employee';if(/^h-\d{4}$/.test(k))return'Profit and shares '+k.slice(2);if(PROF.includes(k)&&!BASE.includes(k))return STEP[k][0];const r=stepD().rows.find(r=>r.i===k);return r?.n||(k.startsWith('x-')?boxes.get(k.slice(2))?.n:STEP[k]?.[0])||''};
 const sIcon=k=>ico(STEP[k]?.[3]||FOLDER);
 const inShop=r=>r.i!=='godams'||!shown().some(z=>z.i==='shop'); // the godams are a tab of Shop fabric, so the menu and the steps do not repeat them
 const shown=()=>stepD().rows.filter(r=>!r.h&&!AFTER.includes(r.i));
@@ -739,7 +749,7 @@ const shown=()=>stepD().rows.filter(r=>!r.h&&!AFTER.includes(r.i));
 let ed2=null,pend=[],god=null,gq='',half={},calcO=false,cg='m',cOrd=false;
 const TOP=['home','steps','edit','profile'],TABS=['count','shop','godams','fabric','prices','discounts','rolls'],TABN={count:'Checklist',shop:'Boxes',godams:'Godam',fabric:'Fabric list',prices:'Price list',discounts:'Discounts',rolls:'Rolls'};
 let inYr=true;const yrP=p=>inYr&&(p==='decor'||p==='assets')&&years().length>0; // opened as a step of the year
-const parent=p=>yrP(p)?'steps':p==='home'?null:p==='steps'||p==='profile'?'home':p.startsWith('h-')?'history':isPt(p)?'people':isP(p)?'profile':'steps';
+const parent=p=>yrP(p)?'steps':isE(p)?'staff':p==='home'?null:p==='steps'||p==='profile'?'home':p.startsWith('h-')?'history':isPt(p)?'people':isP(p)?'profile':'steps';
 const pName=p=>p==='home'?'Sange bezan':p==='steps'?'Year '+Y:sName(p);
 const eyes=()=>{const A=$('app').classList;A.toggle('hid',hid>0);A.toggle('hid1',!!(hid&1));A.toggle('hid2',!!(hid&2));A.toggle('hid3',hid===3);for(const b of document.querySelectorAll('[data-a=eye]')){const t=hid?'Hidden':'Hide';b.title='Hide amounts';b.setAttribute('aria-label','Hide amounts. Now: '+EYE[hid][0]);const s=b.querySelector('span');if(s)s.textContent=t}};
 const EYE=[['Show everything','All amounts can be seen'],['Hide the main amount','Only the big total on top'],['Hide the box amounts','Every box and godam fabric'],['Hide every amount','Totals, boxes, cash, customers and all other pages']];
@@ -757,7 +767,7 @@ const shell=()=>{
   const A=$('app').classList;A.toggle('shopon',page==='shop');A.toggle('topon',TOP.includes(page));A.toggle('home',page==='home');A.toggle('notot',['steps','edit','count','profile','prices','notes'].includes(page)||locked());
   if(page!=='home')$('up').innerHTML=`<span aria-hidden="true">‹</span> <bdi>${esc(pName(parent(page)))}</bdi>`;
   $('stabs').innerHTML=page==='shop'?tabsH():'';
-  if(TOP.includes(page))return;const at=TABS.includes(page)?'shop':page,b=k=>`<button data-go="${esc(k)}"${at===k?' aria-current="page"':''}>${sIcon(k)}<bdi>${esc(sName(k))}</bdi></button>`;
+  if(TOP.includes(page))return;const at=TABS.includes(page)?'shop':isE(page)?'staff':page,b=k=>`<button data-go="${esc(k)}"${at===k?' aria-current="page"':''}>${sIcon(k)}<bdi>${esc(sName(k))}</bdi></button>`;
   if(isP(page)&&!yrP(page)){const h=page.startsWith('h-')?'history':isPt(page)?'people':page;$('side').innerHTML=`${sdTop()}<h2>Shop profile</h2><p><bdi>${esc(setD().name)}</bdi></p>`+PROF.map(k=>`<button data-go="${k}"${h===k?' aria-current="page"':''}>${sIcon(k)}<bdi>${esc(sName(k))}</bdi></button>`).join('')+(years().length?'<hr>'+nb(b):'');return}
   $('side').innerHTML=`${sdTop()}<h2>Sange bezan</h2><p>Year ${Y}</p>${shown().filter(inShop).map(r=>b(r.i)).join('')}<hr>${AFTER.map(b).join('')}<hr>${nb(b)}${b('profile')}`;
 };
@@ -767,7 +777,7 @@ function render(){
   if(drag){drag.late=true;return}
   shell();if(page==='shop'){draw();tabSee();return}
   const pg=$('pg'),a=document.activeElement,keep=pg.contains(a)&&a.id?{i:a.id,s:a.selectionStart,e:a.selectionEnd}:null,sc=pg.querySelector('.scroll')?.scrollTop||0,vals=Object.fromEntries([...pg.querySelectorAll('[data-keep]')].map(e=>[e.id,e.value]));
-  pg.innerHTML=(locked()?lockPage:page.startsWith('h-')?shareH:isPt(page)?partH:PG[page]||listH)();
+  pg.innerHTML=(locked()?lockPage:page.startsWith('h-')?shareH:isPt(page)?partH:isE(page)?empH:PG[page]||listH)();
   if(render.p===page){for(const i in vals)if($(i))$(i).value=vals[i];pg.querySelector('.scroll').scrollTop=sc;if(keep&&$(keep.i)){$(keep.i).focus();try{$(keep.i).setSelectionRange(keep.s,keep.e)}catch{}}}
   render.p=page;lastUp();status();tabSee();
 }
@@ -775,9 +785,10 @@ function render(){
 const trail=[];let after=null;
 const here=()=>decodeURIComponent(location.hash.slice(1))||'home';
 function route(){
+  clearTimeout(up.h);
   let p=here();const box=p==='box';if(box)p='shop';
-  if(!(TOP.includes(p)||TABS.includes(p)||AFTER.includes(p)||BASE.includes(p)||p==='notes'||isP(p)||isPt(p)||p.startsWith('x-')&&boxes.has(p.slice(2))))p='home';
-  if(isPt(p)&&!ptn(p))p='people';
+  if(!(TOP.includes(p)||TABS.includes(p)||AFTER.includes(p)||BASE.includes(p)||p==='notes'||isP(p)||isPt(p)||isE(p)||p.startsWith('x-')&&boxes.has(p.slice(2))))p='home';
+  if(isPt(p)&&!ptn(p))p='people';if(isE(p)&&years().includes(Y)&&!emp(p))p='staff';
   if(p!=='home'&&!isP(p)&&!years().includes(Y))p='home';
   if(!box&&cur){if(!flush()){history.pushState(null,'','#box');return}close()}
   if(box&&!cur)history.replaceState(null,'','#shop');
@@ -883,7 +894,7 @@ const chT=(e,max=99)=>{const c=e.c||[];return`<b class="w${e.w}">${WT[e.w]}: <bd
 const chG=e=>{const g=e.g&&boxes.get(e.g);return g&&!e.w.startsWith('g')?'Godam '+esc(g.n)+', ':''};
 // the last change sits in the top bar, so the page keeps its room. On a narrow bar only the clock shows.
 function lastUp(){
-  const b=$('lastb'),e=locked()||TOP.includes(page)||['count','fabric','prices','rolls','notes','history','back'].includes(page)||isPt(page)?null:changes()[0];b.hidden=!e;if(!e)return;
+  const b=$('lastb'),e=locked()||TOP.includes(page)||['count','fabric','prices','rolls','notes','history','back'].includes(page)||isPt(page)||isE(page)?null:changes()[0];b.hidden=!e;if(!e)return;
   const c=e.c?.[0],x=e.x||(c?c[0]+(c[1]==null?'':': '+(c[2]==null?c[1]:c[1]+' → '+c[2]))+(e.c.length>1?', and '+(e.c.length-1)+' more':''):'');
   b.innerHTML=`${ico(STEP.back[3])}<span><b class="w${e.w}">${WT[e.w]}: <bdi>${esc(e.n.replace(/, price [\d.,]+$/,''))}</bdi></b><small>${chG(e)}${agoT(e.at)}${x?' · <bdi>'+esc(hm(x))+'</bdi>':''}</small></span>`;b.title='Last changes';b.setAttribute('aria-label','Last changes. '+WT[e.w]+': '+e.n);
 }
@@ -898,8 +909,8 @@ const lineEl=i=>{const q=CSS.escape(i);return $('pg').querySelector(`tr[data-r="
 // ---- lists
 const monthSel=(d,t='Month')=>{const y=+(d||'').slice(0,4)||Y,m=+(d||'').slice(5)||1;return`<label>${t}<select id="r_m">${MON.map((n,i)=>`<option value="${i+1}"${i+1===m?' selected':''}>${n}</option>`).join('')}</select></label>${yearSel('r_y',y)}`};
 const yearSel=(id,y)=>`<label>Year<select id="${id}">${[...Array(12)].map((_,i)=>Y+2-i).concat(y<Y-9?[y]:[]).map(v=>`<option${v===y?' selected':''}>${v}</option>`).join('')}</select></label>`;
-const def=()=>LISTS[page]||{f:[['a','Name']],up:1};
-const ldoc=()=>page.startsWith('x-')?boxes.get(page.slice(2)):page==='people'?people():page==='assets'?get('assets',{k:'assets',y:undefined}):list(page==='discounts'?'discx':page);
+const def=()=>isE(page)?LISTS.staff:LISTS[page]||{f:[['a','Name']],up:1};
+const ldoc=()=>isE(page)?list('staff'):page.startsWith('x-')?boxes.get(page.slice(2)):page==='people'?people():page==='assets'?get('assets',{k:'assets',y:undefined}):list(page==='discounts'?'discx':page);
 function nextMonth(rows){const l=rows.at(-1)?.d;if(!l)return Y+'-01';let y=+l.slice(0,4),m=+l.slice(5)+1;if(m>12){m=1;y++}return y+'-'+String(m).padStart(2,'0')}
 function formH(D,d){
   const e=ed2?d.rows.find(r=>r.i===ed2):null;
@@ -937,13 +948,32 @@ function rentPv(){const e=$('rpv');if(!e)return;const r={v:num($('r_v').value),m
 $('pg').addEventListener('input',()=>{if(page==='rent')rentPv()});$('pg').addEventListener('change',()=>{if(page==='rent')rentPv()});
 const lnH=(t,v,s,i)=>`<p class="ln"><bdi>${esc(t)}</bdi><b>${s}${lo(v)}</b>${i?`<button type="button" class="x" data-a="odel" data-i="${esc(i)}" aria-label="Remove ${esc(t)}">×</button>`:'<i></i>'}</p>`;
 const oaH=(i,t,b)=>`<form class="form oaf" data-p="${esc(i)}"><label>${t}<input id="o_v_${esc(i)}" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next"></label><label>Date or note<input id="o_b_${esc(i)}" data-keep dir="auto" autocomplete="off" enterkeyhint="done"></label><button class="sec">${b}</button><p class="err" id="o_e_${esc(i)}"></p></form>`;
-const staffPrev=()=>{const d=upDocs('staff',Y-1).at(-1),h=new Set(list('staff').rows.map(r=>(r.a||'').toLowerCase()));return d?d.rows.filter(r=>!r.o&&!h.has((r.a||'').toLowerCase())):[]};
+const staffPrev=()=>{const d=upDocs('staff',Y-1).at(-1),bal=p=>r2((p.v||0)-sum(d.rows.filter(r=>r.o&&r.w===p.i).map(r=>r.v||0))),h=new Set(list('staff').rows.map(r=>(r.a||'').toLowerCase()));return d?d.rows.filter(r=>!r.o&&!h.has((r.a||'').toLowerCase())).map(p=>({a:p.a,v:p.v,l:bal(p),y:d.y})):[]};
+const owesT=l=>l<0?'They owe us':l>0?'We owe them':'Nothing left';
+const inWork=n=>shown().some(r=>r.i==='workers')&&list('workers').rows.some(r=>r.v&&(r.a||'').trim().toLowerCase()===(n||'').trim().toLowerCase());
 function staffH(){
-  const d=list('staff'),R=staffR(),W=new Set((shown().some(r=>r.i==='workers')?list('workers').rows:[]).filter(r=>r.v).map(r=>(r.a||'').trim().toLowerCase())),pv=staffPrev();
-  return head(sName('staff'),null)+`<div class="scroll"><div class="bal"><p>Salaries<b>${lo(R.v)}</b></p><i aria-hidden="true">−</i><p>Already took<b>${lo(R.t)}</b></p><i aria-hidden="true">=</i><p>To pay<b>${lo(R.l)}</b></p></div>
-  ${formH(LISTS.staff,d)}<p class="note tip">For employees who get their salary at the end of the year. Write the full salary of the year, before taking off what they took.</p>${pv.length?`<div class="pad acts"><button class="sec" data-a="sprev">Bring the names from last year</button></div>`:''}
-  ${R.P.map(x=>`<section class="bk ac"><div><button class="nm t" data-r="${esc(x.p.i)}"><bdi>${esc(x.p.a)}</bdi><small>Change name or salary</small></button><p>${x.l<0?'Took too much':'To pay'}<b>${lo(Math.abs(x.l))}</b></p></div>${lnH('Salary for the whole year',x.p.v||0,'')}${x.o.map(r=>lnH('Took'+(r.b?', '+r.b:''),r.v,'− ',r.i)).join('')}${W.has(x.p.a.trim().toLowerCase())?`<p class="note warn"><bdi>${esc(x.p.a)}</bdi> is also in <bdi>${esc(sName('workers'))}</bdi>. Write what they took in only one of the two pages, or it counts twice.</p>`:''}${oaH(x.p.i,'Took, AED','Add')}</section>`).join('')||'<div class="empty"><h2>Nobody here yet</h2><p>Write the name and the salary of the year, then what they already took.</p></div>'}
-  ${goesTo('What they took goes in <b>What we have</b>, and the full salaries go in <b>What we owe</b>.')}</div>`;
+  const d=list('staff'),R=staffR(),pv=staffPrev(),q=gq.trim().toLowerCase(),P=R.P.filter(x=>!q||(x.p.a||'').toLowerCase().includes(q));
+  return head(sName('staff'),null)+`<div class="scroll"><div class="bal tw"><p>They owe us<b>${lo(R.they)}</b></p><p>We owe them<b>${lo(R.we)}</b></p></div>
+  ${formH(LISTS.staff,d)}<p class="note tip">Write the name and the full salary of the year. Then tap the name to open the file and write everything they took.</p>${pv.length?`<div class="pad acts"><button class="sec" data-a="sprev">Bring the employees from last year</button></div><p class="note tip">With their salary and what was left at the end of that year.</p>`:''}
+  ${searchH(R.P.length)}${P.length?`<div class="emps">${P.map(x=>`<button class="go emp" data-go="e-${esc(x.p.i)}"><span><bdi>${esc(x.p.a)||'No name'}</bdi><small>Salary ${lo(r2((x.p.v||0)+x.add))}, took ${lo(x.t)}${x.o.length?', '+(x.o.length===1?'1 line':x.o.length+' lines'):''}${inWork(x.p.a)?'. Also in '+esc(sName('workers')):''}</small></span><span class="eb${x.l<0?' neg':''}"><small>${owesT(x.l)}</small><b>${lo(Math.abs(x.l))}</b></span><i aria-hidden="true">›</i></button>`).join('')}</div>`:`<div class="empty"><h2>${q?'Nothing found':'Nobody here yet'}</h2><p>${q?'Try another name.':'Write the first employee above and press Add.'}</p></div>`}
+  ${goesTo('What employees owe us goes in <b>What we have</b>, and what we owe them goes in <b>What we owe</b>.').replace('Use it','Use both')}</div>`;
+}
+// ---- the file of one employee. New lines are quick: the day stays, the amount is ready for the next one.
+let eDay='',eK='1';
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function empH(){
+  const x=emp(),p=x.p,e=ed2&&ed2!==p.i?x.o.find(r=>r.i===ed2):null,q=gq.trim().toLowerCase(),qn=num(gq),k=e?e.v<0?'-1':'1':eK,day=e?e.d||'':eDay||(new Date().getFullYear()===Y?today():'');
+  const L=x.o.map((r,n)=>({r,n})).filter(({r})=>!q||(r.b||'').toLowerCase().includes(q)||Math.abs(r.v)===qn||dayT(r.d).toLowerCase().includes(q)).sort((a,b)=>(b.r.d||'').localeCompare(a.r.d||'')||b.n-a.n).map(z=>z.r),gr=new Map();for(const r of L){const m=(r.d||'').slice(0,7);gr.has(m)||gr.set(m,[]);gr.get(m).push(r)}
+  return head(p.a||'Employee',null)+`<div class="scroll"><div class="bal"><p>Salary<b>${lo(p.v||0)}</b></p>${x.add?`<i aria-hidden="true">+</i><p>Added<b>${lo(x.add)}</b></p>`:''}<i aria-hidden="true">−</i><p>Took<b>${lo(x.t)}</b></p><i aria-hidden="true">=</i><p class="${x.l<0?'neg':''}">${owesT(x.l)}<b>${lo(Math.abs(x.l))}</b></p></div>
+  ${inWork(p.a)?`<p class="note tip warn"><bdi>${esc(p.a)}</bdi> is also in <bdi>${esc(sName('workers'))}</bdi>. Write what they took in only one of the two pages, or it counts twice.</p>`:''}
+  ${ed2===p.i?formH(LISTS.staff,list('staff')):`<form class="form" id="ef"><div class="tabs two2t"><button type="button" data-a="ek" data-k="1" aria-pressed="${k==='1'}">Took money</button><button type="button" data-a="ek" data-k="-1" aria-pressed="${k==='-1'}">Add to the salary</button></div><label>Date<input id="e_d" type="date" value="${esc(day)}"></label><label>Note<input id="e_b" data-keep dir="auto" autocomplete="off" enterkeyhint="next" value="${esc(e?.b||'')}"></label><label>Amount<input id="e_v" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${e?f(Math.abs(e.v)):''}"></label><div class="btns">${e?'<button type="button" class="sec" data-a="ecan">Cancel</button><button type="button" class="rem" data-a="rrem">Remove</button>':''}<button class="pri">${e?'Save':'Add'}</button></div><p class="err" id="eerr"></p></form>
+  <div class="pad acts"><button class="sec" data-r="${esc(p.i)}">Change the name or salary</button></div>`}
+  ${searchH(x.o.length).replace(/Find by name/g,'Find a note, a date or an amount')}${L.length?`<p class="note tip">${L.length===1?'1 line':L.length+' lines'}, the newest first. Tap a line to change or remove it.</p><table class="c3 et"><thead><tr><th class="b">Date</th><th class="b">Note</th><th class="b">AED</th></tr></thead><tbody>${[...gr].map(([m,R])=>`<tr class="y"><td colspan="2">${m?mon(m):'No date'}</td><td>${(z=>(z<0?'− ':'+ ')+lo(Math.abs(z)))(r2(sum(R.map(r=>-r.v))))}</td></tr>`+R.map(r=>`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}"><td><button class="nm">${r.d?+r.d.slice(8)+' '+MON[+r.d.slice(5,7)-1]:'No date'}</button></td><td><bdi>${esc(r.b||(r.v<0?'Added to the salary':'Took'))}</bdi></td><td>${r.v<0?'+ ':'− '}${lo(Math.abs(r.v))}</td></tr>`).join('')).join('')}</tbody></table>`:`<div class="empty"><p>${q?'Nothing found.':'Nothing taken yet. Write the amount above and press Add.'}</p></div>`}</div>`;
+}
+function empAdd(){
+  const x=emp(),v=num($('e_v').value),d=list('staff'),e=ed2&&d.rows.find(r=>r.i===ed2&&r.o);if(!(v>0)){$('eerr').textContent='Write the amount as a number, like 500.';return $('e_v').focus()}
+  const k=+$('ef').querySelector('[data-a=ek][aria-pressed=true]').dataset.k,r={...e,i:e?.i||rid(),a:x.p.a,w:x.p.i,o:1,v:k*v,d:$('e_d').value,b:$('e_b').value.trim()};
+  if(e)d.rows[d.rows.indexOf(e)]=r;else{d.rows.push(r);eDay=r.d}ed2=null;save(d);resLines();render.p='';const c=$('pg').querySelector('.scroll'),t=c.scrollTop;render();$('e_v').focus({preventScroll:!e});if(!e)$('pg').querySelector('.scroll').scrollTop=t;
 }
 const leftHas=(k,y)=>upDocs('left').find(d=>d.rows.some(r=>!r.o&&r.y===y&&lKey(r)===k));
 function leftPut(p,a,y,v){const r={i:rid(),a:p?.a||a,...(p?{w:p.i}:{}),v,y},h=leftHas(lKey(r),y);if(h)return`The profit of ${y} of ${r.a} is already here${h.y<Y?', from the year '+h.y:''}.`;const d=list('left');d.rows.push(r);save(d);resLines();return''}
@@ -998,7 +1028,7 @@ function finH(){
   ${decTyped(d).map(r=>`<p class="note tip rl">Decor is already in the calculation by itself. You also typed it in the line <bdi>${esc(r.a)}</bdi>, so it may count twice.</p>`).join('')}
   ${calcO?`<section class="dq"><h2><bdi>${esc(sName('decor'))}</bdi></h2><div class="add"><label>Take off this year (${Y})<input id="doff" inputmode="decimal" autocomplete="off" value="${D.now?f(D.now):''}"></label><div class="left">Left<b id="dleft">${lo(D.l)}</b></div></div><p class="err" id="derr2"></p></section>${part('have','What we have',T.h,'')}${part('owe','What we owe',T.o,'owe')}<div class="end">What we have minus what we owe<strong data-t="r">${mo(T.r)}</strong></div>`:''}</div>`;
 }
-function srcH(r){if(r.s==='decor:last'){const b=r2(sum((decor().rows||[]).filter(z=>z.y===Y).map(z=>z.v||0)));return`Left from ${Y-1}: ${lo(r2(srcT(r.s)-b))}${b?`, new decor in ${Y}: ${lo(b)}`:''}. It changes by itself with the ${esc(sName('decor'))} page`}if(isAuto(r.s))return'Changes by itself with the '+esc(sName('decor'))+' page';const t=srcT(r.s);return r.v!=null&&r2(r.v)===t?'Same as the total in the app':`Total in the app: ${lo(t)} <button data-a="fuse">Use it</button>`}
+function srcH(r){if(r.s==='decor:last'){const b=r2(sum((decor().rows||[]).filter(z=>z.y===Y).map(z=>z.v||0)));return`Left from ${Y-1}: ${lo(r2(srcT(r.s)-b))}${b?`, new decor in ${Y}: ${lo(b)}`:''}. It changes by itself with the ${esc(sName('decor'))} page`}if(isStaff(r.s)){const S=staffR(),ok=(r.s==='staffP'&&r.v===S.they||r.s==='staffM'&&r.v===S.we);return ok?'Same as the total of the employee files':`${r.s==='staffT'||r.s==='staffS'?'Written the first way. ':''}Employee files: they owe us ${lo(S.they)}, we owe them ${lo(S.we)} <button data-a="fuse">Use both</button>`}if(isAuto(r.s))return'Changes by itself with the '+esc(sName('decor'))+' page';const t=srcT(r.s);return r.v!=null&&r2(r.v)===t?'Same as the total in the app':`Total in the app: ${lo(t)} <button data-a="fuse">Use it</button>`}
 const ratio=T=>{if(hid&1)return'';const m=Math.max(T.h,T.o,1);return`<span><i style="width:${Math.max(0,T.h/m*100)}%"></i></span><span class="o"><i style="width:${Math.max(0,T.o/m*100)}%"></i></span>`};
 function finTot(d){const T=fT(d),v={have:T.h,owe:T.o,r:T.r};$('pg').querySelector('.ratio').innerHTML=ratio(T);$('pg').querySelectorAll('[data-t]').forEach(e=>e.textContent=mo(v[e.dataset.t]));$('pg').querySelectorAll('[data-auto]').forEach(e=>e.textContent=lo(srcT(e.dataset.auto)))}
 // what is taken off this year; the lines on the result follow by themselves
@@ -1264,7 +1294,7 @@ $('app').addEventListener('click',e=>{
     if(a==='ntx'){r.x=was?0:1;save(d);render();return toast(was?'Back in your notes':'Done',()=>{const d=notes(),r=d.rows.find(r=>r.i===i);if(r){r.x=was||0;save(d);render()}})}
     d.rows.splice(at,1);save(d);render();return toast('Note deleted',()=>{const d=notes();if(!d.rows.some(z=>z.i===i))d.rows.splice(at,0,r);save(d);render()})}
   if(a==='odel'){const d=list(page);return undoable(d,'Removed',()=>{d.rows=d.rows.filter(z=>z.i!==A.dataset.i)})}
-  if(a==='sprev'){const d=list('staff');return undoable(d,'Names from last year added',()=>{staffPrev().forEach((r,n)=>d.rows.push({i:rid()+n,a:r.a,v:r.v}));resLines()})}
+  if(a==='sprev'){const d=list('staff');return undoable(d,'Names from last year added',()=>{staffPrev().forEach((r,n)=>{const i=rid()+n;d.rows.push({i,a:r.a,v:r.v});if(r.l)d.rows.push({i:rid()+n+'b',a:r.a,w:i,v:-r.l,o:1,b:'Left from '+r.y})});resLines()})}
   if(a==='lbring')return withPin(leftAsk);
   if(a==='lastgo'){if(A.dataset.g1)god=A.dataset.g1;return go(A.dataset.p)}
   if(a==='sbar')return savedAsk();
@@ -1278,7 +1308,9 @@ $('app').addEventListener('click',e=>{
   if(a==='rs'){$('file').accept='';$('file').onchange=async()=>{let o,F;try{o=await readBackup($('file').files[0]);if(!o)return;F=o._files||{};delete o._files;if(!Object.keys(o).length||!Object.entries(o).every(([k,d])=>d&&d.id===k&&d.t>=0))throw 0}catch{return toast('This is not a Sange bezan backup file.')}
     openBackup(o,F)};$('file').value='';$('file').click()}
   if(a==='nologo'){const s=setD();undoable(s,'Logo removed',()=>{s.logo=''})}
-  if(a==='rrem'){const d=ldoc();undoable(d,'Removed',()=>{d.rows=d.rows.filter(z=>z.i!==ed2&&!(page==='staff'&&z.w===ed2));ed2=null;render.p=''})}
+  if(a==='rrem'){const d=ldoc(),was=ed2;undoable(d,'Removed',()=>{d.rows=d.rows.filter(z=>z.i!==ed2&&!(isE(page)&&z.w===ed2));ed2=null;render.p='';if(isE(page)&&was===page.slice(2)){page='staff';swap('staff')}})}
+  if(a==='ek'){if(!ed2)eK=A.dataset.k;for(const b of g('.tabs').children)b.setAttribute('aria-pressed',b===A);$('e_v').focus()}
+  if(a==='ecan'){ed2=null;render.p='';render()}
   // bank statement files
   if(a==='fadd2'){const o=A.dataset.o;$('file').accept='image/*,.pdf,.xlsx,.xls,.csv';$('file').onchange=()=>putFile(o,$('file').files[0]);$('file').value='';$('file').click()}
   if(a==='fopen'||a==='frem'){const el=g('.fl'),{d,obj}=ownerOf(el.dataset.o),z=obj.files.find(q=>q.i===el.dataset.f);if(a==='fopen')openFile(z,A);else {LS.set('sb.fx.'+z.i,Date.now());undoable(d,'File removed',()=>{obj.files=obj.files.filter(q=>q!==z)})}}
@@ -1291,12 +1323,12 @@ $('app').addEventListener('click',e=>{
   if(a==='gcan'){ed2=null;pend=[];slots(0);render.p='';render()}
   if(a==='grem'){const d=gcur();undoable(d,'Removed',()=>{d.rows=d.rows.filter(z=>z.i!==ed2);ed2=null;pend=[];render.p=''})}
   if(a==='gimp'){$('file').accept='.xlsx,.xls,.csv,.pdf';$('file').onchange=()=>importX($('file').files[0]);$('file').value='';$('file').click()}
-  if(a==='fadd'){const k=A.dataset.k,src=[['','I write the amount myself'],['fabric','Shop fabric and godams'],...(shown().some(r=>r.i==='staff')?[['staffT','Taken by employees from their salary'],['staffS','Salaries of employees']]:[]),...shown().filter(r=>!['shop','godams','staff','decor'].includes(r.i)).map(r=>[r.i.startsWith('x-')?'c-'+r.i.slice(2):r.i,sName(r.i)])],F=final(),two=decNew(F),W=two?DEC1:DEC2;
+  if(a==='fadd'){const k=A.dataset.k,src=[['','I write the amount myself'],['fabric','Shop fabric and godams'],...(shown().some(r=>r.i==='staff')?[['staff','Employees: they owe us, and we owe them']]:[]),...shown().filter(r=>!['shop','godams','staff','decor'].includes(r.i)).map(r=>[r.i.startsWith('x-')?'c-'+r.i.slice(2):r.i,sName(r.i)])],F=final(),two=decNew(F),W=two?DEC1:DEC2;
     src.push(['decor','Decor: '+(two?'all years together':'last year, and taken off this year')]);
-    ask('Add a line','Name of the line','',v=>{const s=$('dsrc').value||null;if(s==='decor')return void decWay(W);v=v||(s?src.find(z=>z[0]===s)[1]:'');if(!v)return'Type a name.';const d=final();d[k].push({i:rid(),a:v,s,v:s?srcT(s):null});save(d);render()},'Add');
+    ask('Add a line','Name of the line','',v=>{const s=$('dsrc').value||null;if(s==='decor')return void decWay(W);if(s==='staff'){const q=final();return void undoable(q,'Both employee lines are set',()=>staffPut(q,1))}v=v||(s?src.find(z=>z[0]===s)[1]:'');if(!v)return'Type a name.';const d=final();d[k].push({i:rid(),a:v,s,v:s?srcT(s):null});save(d);render()},'Add');
     $('dv').closest('label').insertAdjacentHTML('afterend',`<label>Show the total of a page beside it<select id="dsrc">${src.map(z=>`<option value="${esc(z[0])}">${esc(z[1])}</option>`).join('')}</select></label><p class="note" id="dsn"></p>`);
-    $('dsrc').onchange=()=>{const t=W.map(x=>lo(srcT(x[1])));$('dsn').textContent=$('dsrc').value==='decor'?`This adds two lines: ${W[0][2]}, ${t[0]}, in What we have, and ${W[1][2]}, ${t[1]}, in What we owe. They take the place of the decor lines you have now. What is left, ${lo(decT().l)}, shows on the Decor page.`:''}}
-  if(a==='fdel'||a==='fuse'){const el=g('.fin'),d=final(),k=el.dataset.l,l=d[k].find(z=>z.i===el.dataset.i);if(a==='fuse'){l.v=srcT(l.s);save(d);render()}else if(DEC2.some(x=>x[1]===l.s))undoable(d,'Both decor lines removed',()=>{for(const q of['have','owe'])d[q]=d[q].filter(z=>!DEC2.some(x=>x[1]===z.s))});else undoable(d,'Line removed',()=>{d[k]=d[k].filter(z=>z!==l)})}
+    $('dsrc').onchange=()=>{const t=W.map(x=>lo(srcT(x[1])));$('dsn').textContent=$('dsrc').value==='decor'?`This adds two lines: ${W[0][2]}, ${t[0]}, in What we have, and ${W[1][2]}, ${t[1]}, in What we owe. They take the place of the decor lines you have now. What is left, ${lo(decT().l)}, shows on the Decor page.`:$('dsrc').value==='staff'?`This sets two lines: Owed by employees, ${lo(srcT('staffP'))}, in What we have, and Owed to employees, ${lo(srcT('staffM'))}, in What we owe.`:''}}
+  if(a==='fdel'||a==='fuse'){const el=g('.fin'),d=final(),k=el.dataset.l,l=d[k].find(z=>z.i===el.dataset.i);if(a==='fuse'&&isStaff(l.s))undoable(d,'Both employee lines are set',()=>staffPut(d,1));else if(a==='fuse'){l.v=srcT(l.s);save(d);render()}else if(DEC2.some(x=>x[1]===l.s))undoable(d,'Both decor lines removed',()=>{for(const q of['have','owe'])d[q]=d[q].filter(z=>!DEC2.some(x=>x[1]===z.s))});else undoable(d,'Line removed',()=>{d[k]=d[k].filter(z=>z!==l)})}
 });
 $('app').addEventListener('input',e=>{const i=e.target.dataset.cn,v=e.target.value.trim();if(!i||!v)return;const d=list('count'),r=d.rows.find(q=>q.i===i);if(r&&r.a!==v){r.a=v;save(d)}});
 $('app').addEventListener('submit',e=>{
@@ -1309,18 +1341,19 @@ $('app').addEventListener('submit',e=>{
     const D=page==='discounts'?LISTS.discx:def(),d=ldoc(),rv=$('r_v').value.trim(),v=D.opt&&!rv?null:num(rv);if(v!=null&&!(v>=0)){$('rerr').textContent='Type the amount as a number, like 1,250 or 1250.50.';$('r_v').focus();return}
     const r={...d.rows.find(z=>z.i===ed2),i:ed2||rid(),v};for(const[k]of D.f)r[k]=k==='d'&&D.m?$('r_y').value+'-'+$('r_m').value.padStart(2,'0'):$('r_'+k).value.trim();
     if(page==='rent'){r.mn=num(r.mn);if(!(Number.isInteger(r.mn)&&r.mn>0&&r.mn<=120)){$('rerr').textContent='Write how many months it pays for, like 5.';$('r_mn').focus();return}if(!(v>0)){$('rerr').textContent='Write the amount you paid.';$('r_v').focus();return}}
-    if(page==='staff'){if(!r.a){$('rerr').textContent='Write the name.';$('r_a').focus();return}for(const z of d.rows)if(z.o&&z.w===r.i)z.a=r.a}
+    if(page==='staff'||isE(page)){if(!r.a){$('rerr').textContent='Write the name.';$('r_a').focus();return}for(const z of d.rows)if(z.o&&z.w===r.i)z.a=r.a}
     const at=d.rows.findIndex(z=>z.i===ed2);if(at>=0)d.rows[at]=r;else d.rows.push(r);
-    ed2=null;save(d);if(page==='rent'||page==='staff')resLines();render.p='';render();$(D.m?'r_v':'r_'+D.f[0][0]).focus();
+    ed2=null;save(d);if(page==='rent'||page==='staff'||isE(page))resLines();render.p='';render();if(isE(page))return;$(D.m?'r_v':'r_'+D.f[0][0]).focus();
   }
+  if(T.id==='ef')return empAdd();
   if(T.id==='lf'){
     const a=$('l_a').value.trim(),y=+$('l_y').value,v=num($('l_v').value),p=people().rows.find(p=>(p.a||'').trim().toLowerCase()===a.toLowerCase()&&a);if(!a){$('lerr').textContent='Write the name.';$('l_a').focus();return}if(!(v>0)){$('lerr').textContent='Write the amount as a number, like 40,000.';$('l_v').focus();return}
     const m=leftPut(p,a,y,v);if(m){$('lerr').textContent=m;return}render.p='';render();$('l_a').focus();
   }
   if(T.classList.contains('oaf')){
-    const i=T.dataset.p,v=num($('o_v_'+i).value),b=$('o_b_'+i).value.trim(),er=$('o_e_'+i),st=page==='staff',x=st?staffR().P.find(x=>x.p.i===i):leftR().P.find(x=>x.id===i);if(!x)return;
-    if(!(v>0)){er.textContent='Write the amount as a number, like 5,000.';$('o_v_'+i).focus();return}if(!st&&v>x.l){er.textContent='Only '+lo(x.l)+' is left for them.';return}
-    const d=list(page);d.rows.push({i:rid(),a:st?x.p.a:x.n,...(st?{w:i}:x.w?{w:x.w}:{}),v,b,o:1});save(d);resLines();render.p='';render();
+    const i=T.dataset.p,v=num($('o_v_'+i).value),b=$('o_b_'+i).value.trim(),er=$('o_e_'+i),x=leftR().P.find(x=>x.id===i);if(!x)return;
+    if(!(v>0)){er.textContent='Write the amount as a number, like 5,000.';$('o_v_'+i).focus();return}if(v>x.l){er.textContent='Only '+lo(x.l)+' is left for them.';return}
+    const d=list(page);d.rows.push({i:rid(),a:x.n,...(x.w?{w:x.w}:{}),v,b,o:1});save(d);resLines();render.p='';render();
   }
   if(e.target.id==='gf'){
     const m=rolls();if(!m)return;const n=$('g_n').value.trim(),p=num($('g_p').value),d=gcur();if(!n||!(p>=0)){$('gerr').textContent=n?'Type the price as a number, like 7.5.':'Type the fabric name.';$(n?'g_p':'g_n').focus();return}
@@ -1410,7 +1443,8 @@ function tables(k){
     {t:'Each box',head:['Fabric','Rolls','Scale kg','Rolls kg','Fabric kg','AED','With rolls'],wd:[2.1,2.6,1.3,1.3,1.4,1.8,1.8],rows:B.map(x=>[x.n,x.only?'Whole amount':rollN(x).replace(/× Roll /g,'× '),x.k,x.off,x.kg,x.tot,x.totW]),v:r2(sum(B.map(x=>x.totW))),sums:[2,3,4,5],c},
     {t:'Good to know',head:['Notes'],wd:[1],rows:['Without rolls is your real fabric. With rolls counts the empty rolls and patti as fabric.','The sang stays without its rolls in both.','In metres, each number you wrote is one roll.','The rolls of the sang and of the godams are not counted.',...no].map(t=>[t]),v:'',c}]}
   if(k==='rent')return[{t:sName(k),head:['What for','First month','Months','Paid','Months left','AED left'],wd:[2.2,1.4,1,1.4,1.2,1.4],rows:rentR().map(x=>[x.r.a||'Rent',mon(x.r.d),String(x.r.mn),x.r.v,String(x.l),x.v]),v:rentT(),c:'1C3AA9'}];
-  if(k==='staff'){const R=staffR();return[{t:sName(k),head:['Name','Salary','Already took','To pay'],rows:R.P.map(x=>[x.p.a,x.p.v||0,x.t,x.l]),v:R.l,c:'B8143A'}]}
+  if(k==='staff'){const R=staffR();return R.P.length?[{t:sName(k),head:['Name','Salary','Took','They owe us','We owe them'],rows:R.P.map(x=>[x.p.a,r2((x.p.v||0)+x.add),x.t,Math.max(0,-x.l),Math.max(0,x.l)]),v:R.we,sums:[1,2,3],c:'1C3AA9'},...R.P.filter(x=>x.o.length).flatMap(x=>tables('e-'+x.p.i))]:[]}
+  if(isE(k)){const x=emp(k);return[{t:x.p.a||'Employee',head:['Date','Note','AED'],wd:[1.3,3,1.4],rows:[['','Salary for the whole year',x.p.v||0],...x.o.map((r,n)=>({r,n})).sort((a,b)=>(a.r.d||'').localeCompare(b.r.d||'')||a.n-b.n).map(({r})=>[dayT(r.d),r.b||(r.v<0?'Added to the salary':'Took'),-r.v])],v:x.l,tl:owesT(x.l),sum:1,c:'1C3AA9'}]}
   if(k==='left'){const R=leftR();return[{t:sName(k),head:['Name','From before','Added','Paid','Left'],rows:R.P.map(x=>[x.n,x.open,r2(sum(x.ins.map(r=>r.v))),r2(sum(x.o.map(r=>r.v))),x.l]),v:R.l,c:'B8143A'}]}
   if(k==='prices')return[{t:'Price list',head:['Fabric','Price'],rows:priceR().rows.map(r=>[r[0]||'No name',r[1]]),v:'',c:'1C3AA9'}];
   if(k==='shopG'||k==='shopGR'){ // the shop fabric, then each godam under it, and one total
