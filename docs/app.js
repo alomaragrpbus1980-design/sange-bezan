@@ -28,8 +28,8 @@ const below=(have,off)=>`Only ${f(Math.max(0,r2(have)))} m are here, so you cann
 
 // ---- calculation
 // what can be on the scale with the fabric: [short name, for one, for more, its weight in the saved weights]
-const KIND={p:['Patti','patti','patti','pw'],r:['Roll','roll','rolls','rw'],q:['44 roll','44-inch roll','44-inch rolls','qw']};
-const kinds=(n,k)=>f(n)+(k==='q'?' × 44-inch roll':' '+KIND[k][n===1?1:2]);
+const KIND={p:['Patti','patti','patti','pw'],r:['Roll 58″','Roll 58″','Roll 58″','rw'],q:['Roll 44″','Roll 44″','Roll 44″','qw']};
+const kinds=(n,k)=>f(n)+(k==='p'?' patti':' × '+KIND[k][0]);
 const tare=w=>w.r*(w.rw||0)+w.p*(w.pw||0)+(w.q||0)*(w.qw||0);
 const net=w=>w.x??Math.max(0,w.k-tare(w));
 const sangKg=b=>!(b.sk>0)?0:!b.sc?b.sk:b.se==null?0:Math.max(0,Math.round((b.sk-b.sc*b.se)*1e6)/1e6); // fabric only: without its rolls or patti
@@ -49,7 +49,7 @@ const dirty=new Set(LS.keys('sb.b.').filter(id=>boxes.has(id)));
 const base=new Map(),rev=new Map();for(const[id,b]of boxes){base.set(id,dirty.has(id)?LS.get('sb.b.'+id,null):JSON.stringify(b));const r=LS.get('sb.r.'+id,0);if(r)rev.set(id,r)}
 let Y=LS.get('sb.year',new Date().getFullYear()),FI=LS.get('sb.file','main'),page='home';const inF=d=>(d.f||'main')===FI;
 let cur=null,edit=null,view='all',busy=false,online=false,slow=false,failed=false,tooBig=false;
-const wt={get rw(){return boxes.get('weights')?.rw??null},get pw(){return boxes.get('weights')?.pw??null},get qw(){return boxes.get('weights')?.qw??null}}; // kg of one empty roll, patti and 44-inch roll
+const wt={get rw(){return boxes.get('weights')?.rw??null},get pw(){return boxes.get('weights')?.pw??null},get qw(){return boxes.get('weights')?.qw??null}}; // kg of one empty Roll 58″, patti and Roll 44″
 const live=(y=Y)=>[...boxes.values()].filter(b=>!b.del&&!b.k&&b.y===y&&inF(b));
 const used=b=>b.n||b.p!=null||b.m.length||b.w.length||b.a.length||hasOff(b)||b.sm||b.sk||b.sc;
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -256,7 +256,7 @@ SB.keep=()=>ui();
 SB.stop=()=>{ui();clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;SB.c.removeAllChannels();if($('dlg').open)$('dlg').close();$('toast').hidden=true}; // the app was opened in another window of this browser
 
 // ---- the things that were changed on two devices
-const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',sc:'Rolls or patti with the sang',sg:'Roll or patti',se:'Weight of one empty',rw:'Weight of a roll',pw:'Weight of a patti',qw:'Weight of a 44-inch roll',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done'};
+const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',sc:'Rolls or patti with the sang',sg:'Roll or patti',se:'Weight of one empty',rw:'Weight of a Roll 58″',pw:'Weight of a patti',qw:'Weight of a Roll 44″',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done'};
 const vText=(k,v)=>v==null||v===''||Array.isArray(v)&&!v.length?'empty':v===true?'yes':v===false?'no':hid===3&&['v','cap','profit','da','a'].includes(k)&&(typeof v==='number'||Array.isArray(v))?HID:k==='logo'?'a picture':k==='sg'&&KIND[v]?KIND[v][1]:k==='w'&&Array.isArray(v)?v.map(x=>f(net(x))).join(' + '):k==='m'&&Array.isArray(v)?runs(v):Array.isArray(v)?v.map(x=>typeof x==='object'?'…':typeof x==='number'?f(x):x).join(' + '):typeof v==='number'?f(v):String(v);
 const KN={set:'Shop name and logo',weights:'Weight of roll and patti',steps:'Steps',people:'Partners'};
 const docName=(id,d)=>!d?'Page':d.k?(KN[d.k]||d.n||d.name||sName(id.replace(/^.*~/,'').replace(/^\d{4}-/,'').replace(/^(share)-\d{4}$/,'$1'))||'Page')+(d.y||d.sy?' '+(d.y||d.sy):''):'Box '+(d.n||'without a name')+(d.y?' '+d.y:'');
@@ -439,7 +439,7 @@ function parts(){
   $('cm').innerHTML=chip('m',b.m,x=>x<0?`− ${f(-x)} sold`:f(x));$('ca').innerHTML=chip('a',b.a,x=>bo(x));if(dm==='dk'&&!b.w.length)dm='d';
   $('cd').innerHTML=[['d',' m'],['dk',' kg'],['da',' AED']].map(([D,u])=>(b[D]||[]).map((x,i)=>`<button data-k="d" data-dm="${D}" data-i="${i}" class="${edit?.k==='d'&&dm===D&&edit.i===i?'ed1':''}">− ${D==='da'?bo(x):f(x)}${u}</button>`).join('')).join('');
   document.querySelectorAll('[data-dm2]').forEach(e=>{e.setAttribute('aria-pressed',e.dataset.dm2===dm);e.hidden=e.dataset.dm2==='dk'&&!b.w.length});
-  const rOn=useR||edit?.k==='w'&&(b.w[edit.i]?.r||b.w[edit.i]?.p||b.w[edit.i]?.q||b.w[edit.i]?.x!=null);$('ur').checked=useR;document.querySelectorAll('.ro').forEach(e=>e.hidden=!rOn);$('pw').classList.toggle('slim',!rOn);sangUp();
+  const rOn=useR||edit?.k==='w'&&(b.w[edit.i]?.r||b.w[edit.i]?.p||b.w[edit.i]?.q||b.w[edit.i]?.x!=null);$('ur').checked=useR;document.querySelectorAll('.ro').forEach(e=>e.hidden=!rOn);$('pw').classList.toggle('slim',!rOn);if(rOn)cntUp();sangUp();
   $('cw').innerHTML=chip('w',b.w,w=>`<span>${f(w.k)} kg${onIt(w)}</span><strong>${f(net(w))} kg</strong>`);
   $('wn').textContent=b.w.length?(c.wm?`${c.dk?f(c.kg+c.dk)+' − '+f(c.dk)+' = ':''}${f(c.kg)} kg ÷ ${f(sangKg(b),3)} × ${f(b.sm)} = ${f(c.wm)} metres`:`${f(c.kg)} kg. ${b.sm>0&&b.sk>0?'The sang needs the weight of one empty '+KIND[b.sg]?.[1]+'.':'Type the sang to get the metres.'}`):'Sang is the sample roll: how many metres, and how many kg it weighs.';
   const S1=sum(sold(b.m));$('calc').innerHTML=(b.m.length||b.w.length||b.d.length?`<span class="${b.cm?'hm':''}">${c.off||S1?f(c.gross+S1)+(S1?' − '+f(S1)+' sold':'')+(c.off?' − '+f(c.off):'')+' = ':''}${f(c.met)} m</span><span>× ${f(b.p||0,3)}${b.a.length?' + '+bo(c.amt):''}${c.da?' − '+bo(c.da):''} =</span>`:c.da?`<span>${bo(c.amt)} − ${bo(c.da)} =</span>`:'')+`<strong class="${b.ca?'ha':''}">${bo(c.total)}</strong>`;
@@ -490,6 +490,13 @@ function same(){
 }
 // the small box beside Sang kg
 const kindOf=b=>b.sc&&KIND[b.sg]?b.sg:LS.get('sb.sg','p');
+// Under Kg on scale stands only the count of the kind chosen beside Sang kg. An old weighing that is being changed also shows its own kinds.
+const CNT={r:'wr',p:'wp',q:'wq'};
+function cntUp(){
+  const k=kindOf(cur),o=edit?.k==='w'?cur.w[edit.i]:null,to=$(CNT[k]);let mv=false;
+  for(const z in CNT){const e=$(CNT[z]),on=z===k||!!o?.[z];e.closest('label').hidden=!on;if(!on&&e.value){if(!to.value)to.value=e.value;e.value='';mv=true}} // a number already typed goes with the choice
+  if(mv){hintNet();ui()}
+}
 function sangUp(){
   const b=cur,k=kindOf(b),K=KIND[k],D=$('wts'),on=!!b.sc;$('sgt').textContent=K[0];$('sc').setAttribute('aria-label',K[2]+' on the scale with the sang');
   D.hidden=!on&&!document.querySelector('.ro:not([hidden])');if(on&&b.se==null)D.open=true;
@@ -554,14 +561,14 @@ for(const[i,k]of[['p','p'],['sm','sm'],['sk','sk']])$(i).oninput=()=>{
 for(const[i,k]of[['rw','rw'],['pwt','pw'],['qwt','qw']])$(i).oninput=()=>{const v=num($(i).value);if(v>=0){save({id:'weights',k:'weights',t:0,...boxes.get('weights'),[k]:v});hintNet();if(cur.sc&&KIND[cur.sg]?.[3]===k){cur.se=v;changed()}}};
 const sangSet=(n,k)=>{cur.sc=n;cur.sg=n?k:null;cur.se=n?wt[KIND[k][3]]:null;changed()};
 $('sc').oninput=()=>{const s=$('sc').value.trim(),v=num(s);$('ew').textContent='';if(!s||v===0)return sangSet(null);if(!(v>0))return $('ew').textContent='Use a number, like 2 or 3.';cur.sc&&cur.se!=null?(cur.sc=v,changed()):sangSet(v,kindOf(cur))};
-const sgMenu=on=>{$('sgm').hidden=!on;$('sgb').setAttribute('aria-expanded',on);if(on)$('sgm').innerHTML=['p','r','q'].map(k=>{const w=wt[KIND[k][3]];return`<button type="button" data-sg="${k}" aria-pressed="${k===kindOf(cur)}"><span>${k==='q'?'44-inch roll':KIND[k][0]}</span><small>${w==null?'no weight yet':f(w,3)+' kg'}</small></button>`}).join('')};
+const sgMenu=on=>{$('sgm').hidden=!on;$('sgb').setAttribute('aria-expanded',on);if(on)$('sgm').innerHTML=['p','r','q'].map(k=>{const w=wt[KIND[k][3]];return`<button type="button" data-sg="${k}" aria-pressed="${k===kindOf(cur)}"><span>${KIND[k][0]}</span><small>${w==null?'no weight yet':f(w,3)+' kg'}</small></button>`}).join('')};
 $('sgb').onclick=()=>sgMenu($('sgm').hidden);
-$('sgm').onclick=e=>{const k=e.target.closest('[data-sg]')?.dataset.sg;if(!k)return;LS.set('sb.sg',k);sgMenu(false);cur.sc?sangSet(cur.sc,k):sangUp();$('sc').focus();$('sc').select()};
+$('sgm').onclick=e=>{const k=e.target.closest('[data-sg]')?.dataset.sg;if(!k)return;LS.set('sb.sg',k);sgMenu(false);cur.sc?sangSet(cur.sc,k):parts();$('sc').focus();$('sc').select()};
 document.addEventListener('pointerdown',e=>{if(!$('sgm').hidden&&!e.target.closest('.sgc'))sgMenu(false)});
 $('in').addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sgm').hidden){e.stopPropagation();sgMenu(false);$('sgb').focus()}});
 function hintNet(){const w=readW();$('wx').placeholder=w.k>0&&w.r>=0&&w.p>=0&&(w.q??0)>=0?f(Math.max(0,w.k-tare(w)),3):''}
 for(const k in F)F[k].forEach(i=>$(i).oninput=()=>{$('e'+k).textContent='';if(k==='w')hintNet();ui()});
-const nxt={n:()=>$(cur.tab==='a'?'ia':'p').focus(),p:()=>$(cur.tab==='w'?(cur.sm?'wk':'sm'):F[cur.tab][0]).focus(),sm:()=>$('sk').focus(),sk:()=>{$('sc').focus();$('sc').select()},sc:()=>{if(cur.sc&&cur.se==null){$('wts').open=true;$({r:'rw',p:'pwt',q:'qwt'}[cur.sg]).focus()}else $('wk').focus()},rw:()=>$('wk').focus(),pwt:()=>$('wk').focus(),qwt:()=>$('wk').focus(),wk:()=>$('wk').value.trim()||!cur.w.length?(document.querySelector('.ro').hidden?add('w'):$('wr').focus()):nextBox(),wr:()=>add('w'),wp:()=>add('w'),wq:()=>add('w'),wx:()=>add('w'),im:()=>$('im').value.trim()||!cur.m.length?add('m'):nextBox(),ia:()=>add('a'),id:()=>add('d')};
+const nxt={n:()=>$(cur.tab==='a'?'ia':'p').focus(),p:()=>$(cur.tab==='w'?(cur.sm?'wk':'sm'):F[cur.tab][0]).focus(),sm:()=>$('sk').focus(),sk:()=>{$('sc').focus();$('sc').select()},sc:()=>{if(cur.sc&&cur.se==null){$('wts').open=true;$({r:'rw',p:'pwt',q:'qwt'}[cur.sg]).focus()}else $('wk').focus()},rw:()=>$('wk').focus(),pwt:()=>$('wk').focus(),qwt:()=>$('wk').focus(),wk:()=>$('wk').value.trim()||!cur.w.length?($('pw').classList.contains('slim')?add('w'):$(CNT[kindOf(cur)]).focus()):nextBox(),wr:()=>add('w'),wp:()=>add('w'),wq:()=>add('w'),wx:()=>add('w'),im:()=>$('im').value.trim()||!cur.m.length?add('m'):nextBox(),ia:()=>add('a'),id:()=>add('d')};
 $('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&nxt[e.target.id]){e.preventDefault();nxt[e.target.id]()}});
 $('in').addEventListener('click',e=>{
   const al=e.target.closest('[data-all]');if(al){const id=al.dataset.all;allOpen.has(id)?allOpen.delete(id):allOpen.add(id);if(listN[id])listN[id].s=1e6;parts();return}

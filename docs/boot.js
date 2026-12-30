@@ -1,4 +1,4 @@
-window.SB_VERSION = '30 Dec 2026, 18:54';
+window.SB_VERSION = '30 Dec 2026, 20:49';
 // Login. The app itself (app.js) is loaded only after somebody has signed in.
 (() => {
   const $ = i => document.getElementById(i), cfg = window.SB_CONFIG || {}, KEY = 'sb-auth';
