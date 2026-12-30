@@ -221,7 +221,7 @@ async function push(){
   if(ch)redraw();
 }
 // news from another device waits while a name is half typed, so the letters stay
-const typing=()=>{const a=document.activeElement;return!!a&&$('pg').contains(a)&&a.matches('input:not([data-keep])')&&a.value!==a.defaultValue};
+const typing=()=>{const a=document.activeElement;return!!a&&$('pg').contains(a)&&a.matches('input:not([data-keep]),textarea[data-nt]')&&a.value!==a.defaultValue};
 function redraw(){pickYear();if(typing()){redraw.late=true;return}redraw.late=false;render()}
 addEventListener('focusout',()=>setTimeout(()=>{if(redraw.late&&!typing())redraw()}));
 // ---- the devices of one account call each other: "something is new". Only the call goes this way, never a number; each device then asks the database.
@@ -260,7 +260,7 @@ SB.stop=()=>{ui();clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=tru
 // ---- the things that were changed on two devices
 const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',sc:'Rolls or patti with the sang',sg:'Roll or patti',se:'Weight of one empty',ew:'Own weight for this box',rw:'Weight of a Roll 58″',pw:'Weight of a patti',qw:'Weight of a Roll 44″',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done'};
 const vText=(k,v)=>v==null||v===''||Array.isArray(v)&&!v.length?'empty':v===true?'yes':v===false?'no':hid===3&&['v','cap','profit','da','a'].includes(k)&&(typeof v==='number'||Array.isArray(v))?HID:k==='logo'?'a picture':k==='sg'&&KIND[v]?KIND[v][1]:k==='ew'?['p','r','q'].filter(z=>v[KIND[z][3]]!=null).map(z=>KIND[z][0]+' '+f(v[KIND[z][3]],3)+' kg').join(', ')||'empty':k==='w'&&Array.isArray(v)?v.map(x=>f(net(x))).join(' + '):k==='m'&&Array.isArray(v)?runs(v):Array.isArray(v)?v.map(x=>typeof x==='object'?'…':typeof x==='number'?f(x):x).join(' + '):typeof v==='number'?f(v):String(v);
-const KN={set:'Shop name and logo',weights:'Weight of roll and patti',steps:'Steps',people:'Partners'};
+const KN={notes:'Notes',set:'Shop name and logo',weights:'Weight of roll and patti',steps:'Steps',people:'Partners'};
 const docName=(id,d)=>!d?'Page':d.k?(KN[d.k]||d.n||d.name||sName(id.replace(/^.*~/,'').replace(/^\d{4}-/,'').replace(/^(share)-\d{4}$/,'$1'))||'Page')+(d.y||d.sy?' '+(d.y||d.sy):''):'Box '+(d.n||'without a name')+(d.y?' '+d.y:'');
 function clashText(c){
   const d=boxes.get(c.id);let o=d,n=docName(c.id,d);
@@ -639,7 +639,7 @@ const LISTS={
 };
 // name, short description, Farsi name, icon
 const STEP={
-  shop:['Shop fabric','Checklist, boxes, fabric list and discounts','پارچه های مغازه','M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
+  shop:['Shop fabric','Boxes, godam, price list, discounts and rolls','پارچه های مغازه','M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
   godams:['Godams','Type the rolls, or bring in Excel or PDF','گدام ها','M3 10l9-6 9 6v10H3zM8 20v-7h8v7M8 16.500h8'],
   cash:['Cash','Safe, cashier and drawers','نقدی','M3 6h18v12H3zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5M6 9v.01M18 15v.01'],
   customers:['Customers who owe us','Name, phone, date and amount','طلب های متفرقه','M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 20c1-4 4-5 8-5s7 1 8 5'],
@@ -658,9 +658,10 @@ const STEP={
   decor:['Decor','What we paid, and what is left after each year','','M6 11V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4M4.500 10.500A2 2 0 0 1 6.500 12.500V15h11v-2.500a2 2 0 1 1 3.300 1.500L20 19H4l-.8-5a2 2 0 0 1 1.300-3.500zM6.500 19v2M17.500 19v2']
 };
 STEP.rolls=['Rolls and weight','How many rolls, their kg, with and without them','','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 12v.01'];
+STEP.notes=['Notes','Write anything now, finish it later','','M5 3h10l4 4v14H5zM15 3v4h4M8 11h8M8 14.500h8M8 18h5'];
 STEP.back=['Get back lost data','Deleted things, earlier versions, a whole earlier day','','M4 5v5h5M4.500 10A8 8 0 1 1 4 13M12 8v4.500l3 2'];
 const BASE=['shop','godams','cash','customers','workers','partners','bills','cheques','bank','expenses'],AFTER=['final','share'],PROF=['profile','people','history','assets','decor','back'];
-const TT={rolls:'Rolls and weight',fabric:'Fabric list',discounts:'Discount list',count:'Checklist',discx:'Other discounts'};
+const TT={prices:'Price list',notes:'Notes',rolls:'Rolls and weight',fabric:'Fabric list',discounts:'Discount list',count:'Checklist',discx:'Other discounts'};
 const FOLDER='M3 6h7l2 2h9v11H3z',CAL='M4 5h16v15H4zM4 10h16M8 3v4M16 3v4';
 const ico=p=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
 const HAVE=[['Bank balance','bank'],['Cash','cash'],['Fabric in shop and godams','fabric'],['Customers who owe us','customers'],['Workers who owe us','workers'],['Taken by partners','partners'],['Rent paid ahead'],['Decor paid','decor:paid']];
@@ -674,6 +675,7 @@ const customs=()=>all('custom'),godams=()=>all('godam');
 const vsum=d=>r2(sum(d.rows.map(r=>r.v||0)));
 const runs=(m,w='')=>{const o=[],g=sold(m);for(const x of plus(m))o.at(-1)?.[0]===x?o.at(-1)[1]++:o.push([x,1]);return o.map(([x,n])=>n>1?n+w+' × '+f(x):f(x)).join(' + ')+(g.length?g.map(x=>' − '+f(x)).join('')+' sold':'')};
 const gm=r=>r2(sum(r.m)),gv=r=>r2(gm(r)*(r.p||0));
+const godF=()=>godams().filter(g=>g.rows.length),godN=g=>/^(godam|store|گدام|انبار)/i.test(g.n.trim())?g.n:'Godam '+g.n;
 const gsum=g=>r2(sum(g.rows.map(gv)));
 const shopT=()=>r2(sum(live().map(b=>calc(b).total)));
 const godT=()=>r2(sum(godams().map(gsum)));
@@ -707,10 +709,11 @@ function stepD(){
 }
 const sName=k=>{if(TT[k])return TT[k];if(isPt(k))return ptn(k)?.a||'Partner';if(/^h-\d{4}$/.test(k))return'Profit and shares '+k.slice(2);if(PROF.includes(k))return STEP[k][0];const r=stepD().rows.find(r=>r.i===k);return r?.n||(k.startsWith('x-')?boxes.get(k.slice(2))?.n:STEP[k]?.[0])||''};
 const sIcon=k=>ico(STEP[k]?.[3]||FOLDER);
+const inShop=r=>r.i!=='godams'||!shown().some(z=>z.i==='shop'); // the godams are a tab of Shop fabric, so the menu and the steps do not repeat them
 const shown=()=>stepD().rows.filter(r=>!r.h&&!AFTER.includes(r.i));
 
 let ed2=null,pend=[],god=null,gq='',half={},calcO=false,cg='m',cOrd=false;
-const TOP=['home','steps','edit','profile'],TABS=['count','shop','fabric','discounts','rolls'];
+const TOP=['home','steps','edit','profile'],TABS=['count','shop','godams','fabric','prices','discounts','rolls'],TABN={count:'Checklist',shop:'Boxes',godams:'Godam',fabric:'Fabric list',prices:'Price list',discounts:'Discounts',rolls:'Rolls'};
 const parent=p=>p==='home'?null:p==='steps'||p==='profile'?'home':p.startsWith('h-')?'history':isPt(p)?'people':isP(p)?'profile':'steps';
 const pName=p=>p==='home'?'Sange bezan':p==='steps'?'Year '+Y:sName(p);
 const eyes=()=>{const A=$('app').classList;A.toggle('hid',hid>0);A.toggle('hid1',!!(hid&1));A.toggle('hid2',!!(hid&2));A.toggle('hid3',hid===3);for(const b of document.querySelectorAll('[data-a=eye]')){const t=hid?'Hidden':'Hide';b.title='Hide amounts';b.setAttribute('aria-label','Hide amounts. Now: '+EYE[hid][0]);const s=b.querySelector('span');if(s)s.textContent=t}};
@@ -723,16 +726,17 @@ function eyeAsk(){
 }
 {const h=LS.get('sb.hid',0);hid=h===true?1:[1,2,3].includes(h)?h:0}eyes();$('app').classList.toggle('noside',LS.get('sb.side',false)===true);
 const sdTop=()=>`<div class="sdt"><button data-a="side" title="Close the menu" aria-label="Close the menu">${ico('M4 7h16M4 12h16M4 17h16')}</button>${LOGO('lg')}</div>`;
-const tabsH=()=>`<div class="stabs">${TABS.map(t=>`<button data-tab="${t}" aria-pressed="${t===page}">${t==='shop'?'Boxes':t==='fabric'?'Fabric list':t==='count'?'Checklist':t==='rolls'?'Rolls':'Discounts'}</button>`).join('')}</div>`;
+const tabsH=()=>`<div class="stabs">${TABS.map(t=>`<button data-tab="${t}" aria-pressed="${t===page}">${TABN[t]}</button>`).join('')}</div>`;
+const nb=b=>{const n=notes().rows.filter(r=>!r.x&&r.a.trim()).length;return n?b('notes').replace('</button>',`<i class="nbn">${n}</i></button>`):b('notes')};
 const shell=()=>{
-  const A=$('app').classList;A.toggle('shopon',page==='shop');A.toggle('topon',TOP.includes(page));A.toggle('home',page==='home');A.toggle('notot',['steps','edit','count','profile'].includes(page)||locked());
+  const A=$('app').classList;A.toggle('shopon',page==='shop');A.toggle('topon',TOP.includes(page));A.toggle('home',page==='home');A.toggle('notot',['steps','edit','count','profile','prices','notes'].includes(page)||locked());
   if(page!=='home')$('up').innerHTML=`<span aria-hidden="true">‹</span> <bdi>${esc(pName(parent(page)))}</bdi>`;
   $('stabs').innerHTML=page==='shop'?tabsH():'';
   if(TOP.includes(page))return;const at=TABS.includes(page)?'shop':page,b=k=>`<button data-go="${esc(k)}"${at===k?' aria-current="page"':''}>${sIcon(k)}<bdi>${esc(sName(k))}</bdi></button>`;
-  if(isP(page)){const h=page.startsWith('h-')?'history':isPt(page)?'people':page;$('side').innerHTML=`${sdTop()}<h2>Shop profile</h2><p><bdi>${esc(setD().name)}</bdi></p>`+PROF.map(k=>`<button data-go="${k}"${h===k?' aria-current="page"':''}>${sIcon(k)}<bdi>${esc(sName(k))}</bdi></button>`).join('');return}
-  $('side').innerHTML=`${sdTop()}<h2>Sange bezan</h2><p>Year ${Y}</p>${shown().map(r=>b(r.i)).join('')}<hr>${AFTER.map(b).join('')}<hr>${b('profile')}`;
+  if(isP(page)){const h=page.startsWith('h-')?'history':isPt(page)?'people':page;$('side').innerHTML=`${sdTop()}<h2>Shop profile</h2><p><bdi>${esc(setD().name)}</bdi></p>`+PROF.map(k=>`<button data-go="${k}"${h===k?' aria-current="page"':''}>${sIcon(k)}<bdi>${esc(sName(k))}</bdi></button>`).join('')+(years().length?'<hr>'+nb(b):'');return}
+  $('side').innerHTML=`${sdTop()}<h2>Sange bezan</h2><p>Year ${Y}</p>${shown().filter(inShop).map(r=>b(r.i)).join('')}<hr>${AFTER.map(b).join('')}<hr>${nb(b)}${b('profile')}`;
 };
-const PG={back:backH,home:homeH,people:peopleH,profile:profileH,history:histH,share:shareH,steps:stepsH,edit:editH,count:countH,fabric:tableH,discounts:tableH,rolls:rollsH,godams:godH,final:finH,decor:decH,bank:listH};
+const PG={back:backH,home:homeH,people:peopleH,profile:profileH,history:histH,share:shareH,steps:stepsH,edit:editH,count:countH,fabric:tableH,discounts:tableH,rolls:rollsH,prices:pricesH,notes:notesH,godams:godH,final:finH,decor:decH,bank:listH};
 const tabSee=()=>{for(const b of document.querySelectorAll('.stabs'))if(b.offsetWidth&&b.scrollWidth>b.clientWidth){const a=b.querySelector('[aria-pressed=true]');if(a)b.scrollLeft=a.offsetLeft-b.offsetLeft-(b.clientWidth-a.offsetWidth)/2}};
 function render(){
   if(drag){drag.late=true;return}
@@ -747,7 +751,7 @@ const trail=[];let after=null;
 const here=()=>decodeURIComponent(location.hash.slice(1))||'home';
 function route(){
   let p=here();const box=p==='box';if(box)p='shop';
-  if(!(TOP.includes(p)||TABS.includes(p)||AFTER.includes(p)||BASE.includes(p)||isP(p)||isPt(p)||p.startsWith('x-')&&boxes.has(p.slice(2))))p='home';
+  if(!(TOP.includes(p)||TABS.includes(p)||AFTER.includes(p)||BASE.includes(p)||p==='notes'||isP(p)||isPt(p)||p.startsWith('x-')&&boxes.has(p.slice(2))))p='home';
   if(isPt(p)&&!ptn(p))p='people';
   if(p!=='home'&&!isP(p)&&!years().includes(Y))p='home';
   if(!box&&cur){if(!flush()){history.pushState(null,'','#box');return}close()}
@@ -770,13 +774,13 @@ const head=(t,v,x='')=>`<header class="top"><div class="sum"><h1><bdi>${esc(t)}<
 function homeH(){
   const s=setD(),ys=years();
   return`<div class="scroll"><section class="hero ph"><svg class="fold" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path fill="#fff" opacity=".07" d="M120 0C170 60 110 130 190 200H260C190 130 240 60 200 0z"/><path fill="#000" opacity=".14" d="M200 0C240 60 190 130 260 200H300C240 130 290 60 250 0z"/><path fill="#fff" opacity=".12" d="M250 0C290 60 240 130 300 200H350C300 130 340 70 310 0z"/><path fill="#000" opacity=".16" d="M310 0C340 70 300 130 350 200H380C340 130 380 60 350 0z"/><path fill="#fff" opacity=".09" d="M350 0C380 60 340 130 380 200H400V0z"/></svg>${LOGO('lg')}<div><h1>Sange bezan</h1><p id="st3" role="status"></p></div><button class="lkb" data-look>${ico("M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.600-2.200-.5-1.500.4-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10M7.500 12.500v.01M9.500 8v.01M14.500 8v.01")}Look</button></section><div class="mid">
-  <button class="go big prof" data-go="profile">${s.logo?`<img src="${esc(s.logo)}" alt="">`:sIcon('profile')}<span><bdi>${esc(s.name)||'Shop profile'}</bdi><small>Partners, past years, fixed assets and decor</small></span><i aria-hidden="true">›</i></button>
+  <button class="go big prof" data-go="profile">${s.logo?`<img src="${esc(s.logo)}" alt="">`:sIcon('profile')}<span><bdi>${esc(s.name)||'Shop profile'}</bdi><small>Partners, past years, fixed assets and decor</small></span><i aria-hidden="true">›</i></button>${ys.length?`<button class="go big prof" data-go="notes">${sIcon('notes')}<span>Notes<small>Write anything now, finish it later</small></span><i aria-hidden="true">›</i></button>`:''}
   <div class="sleep" id="unsent" hidden></div>${asleep?sleepH:""}${clashH()}${pinH()}${bkH()}<h2 class="pt">${ys.length?'Choose a year':'Start with a year'}</h2><div class="ys">${ys.map(y=>`<button class="yb" data-year="${y}">${ico(CAL)}${y}</button>`).join('')}<button class="yb new" data-a="year">${ico('M12 5v14M5 12h14')}New year</button></div></div></div>`;
 }
 // ---- 3. steps
 const tile=k=>{const r=stepD().rows.find(z=>z.i===k);return`<button class="go" data-go="${esc(k)}">${sIcon(k)}<span><bdi>${esc(sName(k))}</bdi>${!r?.n&&STEP[k]?`<small>${STEP[k][1]}</small>`:''}</span><i aria-hidden="true">›</i></button>`};
 function stepsH(){
-  return`<div class="scroll"><section class="hero slim"><h1>Year ${Y}</h1><div class="acts"><button data-go="profile">Shop profile</button><button data-a="edit">Edit steps</button></div></section><div class="wide">${yearLastH()}<h2>Steps</h2><div class="tiles">${shown().map(r=>tile(r.i)).join('')}</div><h2>After the steps</h2><div class="tiles aft">${AFTER.map(tile).join('')}</div><div class="acts pt"><button class="sec" data-exp="all">Download everything</button></div></div></div>`;
+  return`<div class="scroll"><section class="hero slim"><h1>Year ${Y}</h1><div class="acts"><button data-go="profile">Shop profile</button><button data-a="edit">Edit steps</button></div></section><div class="wide">${yearLastH()}<h2>Steps</h2><div class="tiles">${shown().filter(inShop).map(r=>tile(r.i)).join('')}</div><h2>After the steps</h2><div class="tiles aft">${[...AFTER,'notes'].map(tile).join('')}</div><div class="acts pt"><button class="sec" data-exp="all">Download everything</button></div></div></div>`;
 }
 function editH(){
   const rows=stepD().rows,on=rows.filter(r=>!r.h&&!AFTER.includes(r.i)),off=rows.filter(r=>r.h),nm=r=>`<input id="en_${esc(r.i)}" data-en="${esc(r.i)}" dir="auto" aria-label="Name of the step" autocomplete="off" value="${esc(sName(r.i))}">`;
@@ -837,7 +841,7 @@ function nextBox(){
 // ---- the last changes on the page. Lines from before the diary show when they were added; the time is in their own number.
 const bornAt=i=>{const t=/^[0-9a-z]{9,}$/.test(i||'')?parseInt(i.slice(0,8),36):0;return t>17e11&&t<=Date.now()+6e4?t:0};
 const priv=k=>['final','share','people','decor','assets'].includes(k);
-const logKey=(p=page)=>p==='share'||p.startsWith('h-')?pre()+(p==='share'?Y:p.slice(2))+'-log-share':['people','decor','assets'].includes(p)?pre()+'all-log-'+p:pre()+Y+'-log-'+(TABS.includes(p)&&p!=='discounts'?'shop':p==='discounts'?'discx':p);
+const logKey=(p=page)=>p==='share'||p.startsWith('h-')?pre()+(p==='share'?Y:p.slice(2))+'-log-share':['people','decor','assets'].includes(p)?pre()+'all-log-'+p:pre()+Y+'-log-'+(TABS.includes(p)&&p!=='discounts'&&p!=='godams'?'shop':p==='discounts'?'discx':p);
 function changes(p=page){
   const D=p==='shop'?live():p==='godams'?godams():p.startsWith('x-')?[boxes.get(p.slice(2))]:BASE.includes(p)||p==='discounts'?[list(p==='discounts'?'discx':p)]:[];
   const L=boxes.get(logKey(p)),out=L&&!L.del?L.rows.map(e=>({...e,p})):[],has=new Set(out.map(e=>e.r)),old=new Map(),many=out.filter(e=>!e.r);
@@ -854,7 +858,7 @@ const chT=(e,max=99)=>{const c=e.c||[];return`<b class="w${e.w}">${WT[e.w]}: <bd
 const chG=e=>{const g=e.g&&boxes.get(e.g);return g&&!e.w.startsWith('g')?'Godam '+esc(g.n)+', ':''};
 // the last change sits in the top bar, so the page keeps its room. On a narrow bar only the clock shows.
 function lastUp(){
-  const b=$('lastb'),e=locked()||TOP.includes(page)||['count','fabric','rolls','history','back'].includes(page)||isPt(page)?null:changes()[0];b.hidden=!e;if(!e)return;
+  const b=$('lastb'),e=locked()||TOP.includes(page)||['count','fabric','prices','rolls','notes','history','back'].includes(page)||isPt(page)?null:changes()[0];b.hidden=!e;if(!e)return;
   const c=e.c?.[0],x=e.x||(c?c[0]+(c[1]==null?'':': '+(c[2]==null?c[1]:c[1]+' → '+c[2]))+(e.c.length>1?', and '+(e.c.length-1)+' more':''):'');
   b.innerHTML=`${ico(STEP.back[3])}<span><b class="w${e.w}">${WT[e.w]}: <bdi>${esc(e.n.replace(/, price [\d.,]+$/,''))}</bdi></b><small>${chG(e)}${agoT(e.at)}${x?' · <bdi>'+esc(hm(x))+'</bdi>':''}</small></span>`;b.title='Last changes';b.setAttribute('aria-label','Last changes. '+WT[e.w]+': '+e.n);
 }
@@ -898,9 +902,9 @@ function tableH(){
 }
 const gcur=()=>{const g=godams();return g.find(x=>x.id===god)||g[0]};
 function godH(){
-  const g=gcur(),all=godams(),e=g&&ed2?g.rows.find(r=>r.i===ed2):null;if(!g)return head(sName('godams'),0)+`<div class="scroll"><div class="empty"><h2>Make your first godam</h2><p>Give it a name. Then type the rolls, or bring in your Excel or PDF file.</p><button class="pri" data-a="gnew">New godam</button></div></div>`;
+  const g=gcur(),all=godams(),e=g&&ed2?g.rows.find(r=>r.i===ed2):null;if(!g)return tabsH()+head(sName('godams'),0)+`<div class="scroll"><div class="empty"><h2>Make your first godam</h2><p>Give it a name. Then type the rolls, or bring in your Excel or PDF file.</p><button class="pri" data-a="gnew">New godam</button></div></div>`;
   const v=num(gq),q=gq.toLowerCase(),rs=g.rows.filter(r=>!q||r.n.toLowerCase().includes(q)||r.p===v);
-  return head(sName('godams'),godT())+`<div class="tabsg">${all.map(x=>`<button data-g="${esc(x.id)}" aria-pressed="${x===g}"><bdi>${esc(x.n)}</bdi></button>`).join('')}<button data-a="gnew">New godam</button></div><div class="scroll">
+  return tabsH()+head(sName('godams'),godT())+`<div class="tabsg">${all.map(x=>`<button data-g="${esc(x.id)}" aria-pressed="${x===g}"><bdi>${esc(x.n)}</bdi></button>`).join('')}<button data-a="gnew">New godam</button></div><div class="scroll">
   <div class="pad"><h2><bdi>${esc(g.n)}</bdi>: ${mo(gsum(g))}</h2><div class="acts"><button class="sec" data-a="gimp">Bring in Excel or PDF</button><button class="sec" data-a="gren">Rename</button><button class="del" data-a="gdel">Delete godam</button></div></div>
   <form class="form" id="gf"><label>Fabric name<input id="g_n" data-keep dir="auto" autocomplete="off" enterkeyhint="next" value="${esc(e?.n||'')}"></label><label>Price<input id="g_p" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${e?.p??''}"></label><fieldset class="rolls${gAll?' full':''}"><legend>Metres of each roll <b id="gtot"></b></legend>${[...Array(gn)].map((_,n)=>`<label><span>${n+1}</span><input id="g_r${n}" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="Roll ${n+1}" value="${pend[n]??''}"></label>`).join('')}</fieldset><div class="btns"><button class="pri">${e?'Save':'Add fabric'}</button><button type="button" class="sec minus" data-minus="g">− Sold</button><button type="button" class="sec" data-a="groll">More rolls</button>${gn>16?`<button type="button" class="sec rall" data-a="gall">${gAll?'Make it small':'Show all rolls'}</button>`:''}${e?'<button type="button" class="sec" data-a="gcan">Cancel</button><button type="button" class="rem" data-a="grem">Remove fabric</button>':''}</div><p class="err" id="gerr"></p></form>
   ${searchH(g.rows.length)}${rs.length?`<p class="note tip">Tap a fabric to change its rolls.</p><table class="c4"><thead><tr><th class="b">Fabric</th><th class="b rc">Rolls</th><th class="b">Price</th><th class="b">Metres</th><th class="b">AED</th></tr></thead><tbody>${rs.map(r=>`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}"><td><button class="nm"><bdi>${esc(r.n)}</bdi></button>${r.m.length>1?`<small class="rs">${runs(r.m,' rolls')}</small>`:''}</td><td class="rc">${r.m.length>1?runs(r.m,' rolls'):r.m.length?'1 roll':''}</td><td>${f(r.p||0,3)}</td><td>${f(gm(r))}</td><td>${bo(gv(r))}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><p>${q?'Nothing found.':'No fabric in this godam yet.'}</p></div>`}</div>`;
@@ -1030,6 +1034,65 @@ function rollsH(){
   <div class="side1"><h2>Without and with rolls</h2></div>${T(['','Without rolls','With rolls'],rollW(R).map(r=>tr(r[0]==='AED'?[r[0],mo(r[1]),mo(r[2])]:[r[0],f(r[1]),f(r[2])])))}<p class="note tip"><b>Without rolls is your real fabric.</b> With rolls shows what it would be if the empty rolls and patti were counted as fabric: ${f(rollW(R)[1][3])} metres and AED ${mo(rollW(R)[2][3])} more. The sang stays without its rolls in both.</p>
   <div class="side1"><h2>Each box in kg</h2></div>${T(['Fabric','On the scale','Rolls','Fabric'],W.map(x=>tr([`<bdi>${esc(x.n)}</bdi><small class="rs">${rollN(x)}</small>`,f(x.k),f(x.off),f(x.kg)])))}<p class="note tip">All in kg. The box with the most kg of rolls is on top. The download has the metre boxes and the amounts too.</p>`:''}</div>`;
 }
+// ---- notes: like pieces of paper. They never change a total.
+const notes=()=>get('notes',{k:'notes',y:undefined}),grow=e=>{e.style.height='auto';e.style.height=e.scrollHeight+2+'px'};
+let ntDone=false;
+function notesH(){
+  const R=[...notes().rows].reverse(),A=R.filter(r=>!r.x),B=R.filter(r=>r.x),one=r=>`<div class="nt${r.x?' dn':''}" data-ni="${esc(r.i)}"><button type="button" class="nk" data-a="ntx" aria-pressed="${!!r.x}" aria-label="${r.x?'Not done yet':'Done'}">${ico('M5 12.500l4.500 4.500L19 7.500')}</button><textarea id="nt_${esc(r.i)}" data-nt="${esc(r.i)}" rows="1" dir="auto" aria-label="Note">${esc(r.a)}</textarea><button type="button" class="x" data-a="ntdel" aria-label="Delete this note">×</button></div>`;
+  setTimeout(()=>$('pg').querySelectorAll('[data-nt]').forEach(grow));
+  return head('Notes',null).replace(/<button class="sec" data-exp[^]*?<\/button>/,'')+`<div class="scroll"><div class="mid nts">
+  <form id="ntf"><textarea id="nt_new" data-keep rows="3" dir="auto" aria-label="New note" placeholder="Write anything. For example: Ali owes us, amount later"></textarea><button class="pri">Save note</button></form>
+  ${A.map(one).join('')||`<p class="note">${B.length?'Everything is done.':'Write above and press Save note. Tap the circle when it is done. Tap a note to change it.'}</p>`}
+  ${B.length?`<button type="button" class="lnk" data-a="ntall" aria-expanded="${ntDone}">${ntDone?'Hide':'Show'} what is done (${B.length})</button>${ntDone?B.map(one).join(''):''}`:''}
+  <p class="note">Notes are only for you to remember. They do not change any amount.</p></div></div>`;
+}
+$('pg').addEventListener('input',e=>{
+  const t=e.target;if(t.id==='nt_new')return grow(t);if(!t.dataset.nt)return;grow(t);
+  const d=notes(),r=d.rows.find(r=>r.i===t.dataset.nt);if(r)r.a=t.value;else d.rows.push({i:t.dataset.nt,a:t.value});save(d);
+});
+$('pg').addEventListener('submit',e=>{
+  if(e.target.id!=='ntf')return;e.preventDefault();const t=$('nt_new'),a=t.value.trim();if(!a)return t.focus();
+  const d=notes();d.rows.push({i:rid(),a});t.value='';t.style.height='';save(d);render();$('nt_new').focus();
+});
+$('pg').addEventListener('keydown',e=>{if(e.target.id==='nt_new'&&e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('ntf').requestSubmit()}});
+// ---- price list: every fabric once, only its name and price
+function priceR(g=LS.get('sb.plg',false),by=LS.get('sb.pls','name')){
+  const M=new Map(),put=(n,p)=>{n=(n||'').trim().replace(/\s+/g,' ');const k=n.toLowerCase()+'|'+p;if(!M.has(k))M.set(k,[n,p])},co=new Intl.Collator(['fa','en'],{numeric:true,sensitivity:'base'}).compare;let no=0;
+  for(const b of live())if(b.p>0)put(b.n,b.p);else if(!onlyA(b))no++;
+  if(g)for(const x of godams())for(const r of x.rows)if(r.p>0)put(r.n,r.p);else no++;
+  const nm=(a,b)=>!a[0]-!b[0]||co(a[0],b[0]);return{no,rows:[...M.values()].sort((a,b)=>by==='price'?a[1]-b[1]||nm(a,b):nm(a,b)||a[1]-b[1])};
+}
+function pricesH(){
+  const g=LS.get('sb.plg',false),by=LS.get('sb.pls','name'),R=priceR(),v=num(gq),q=gq.trim().toLowerCase(),rs=R.rows.filter(r=>!q||r[0].toLowerCase().includes(q)||r[1]===v),t=(k,o,c)=>`<div class="tabs two2t">${o.map(([x,n])=>`<button data-a="plo" data-k="${k}" data-v="${x}" aria-pressed="${String(c)===x}">${n}</button>`).join('')}</div>`;
+  return tabsH()+head('Price list',null)+`<div class="scroll"><div class="plt">${t('pls',[['name','By name'],['price','By price']],by)}${godams().some(x=>x.rows.length)?t('plg',[['false','Only shop'],['true','Shop and godam']],g):''}</div>${searchH(R.rows.length)}
+  <p class="note tip">${R.rows.length===1?'1 fabric':f(R.rows.length)+' fabrics'}, each name with the same price only once.${R.no?` ${R.no===1?'1 fabric has':f(R.no)+' fabrics have'} no price yet and ${R.no===1?'is':'are'} not here.`:''}</p>
+  ${rs.length?`<div class="prl">${rs.map(r=>`<p><bdi>${esc(r[0])||'No name'}</bdi><b>${f(r[1],3)}</b></p>`).join('')}</div>`:`<div class="empty"><p>${q?'Nothing found.':'Write a price in your boxes and they show here.'}</p></div>`}</div>`;
+}
+// three columns on A4. The rows are as big as they can be on the fewest pages, and small enough for two pages while that is still easy to read.
+async function pricePdf(R){
+  const J=await lib('jspdf.js','jspdf'),s=setD(),W=1240,H=1754,M=54,G=24,C=3,cw=(W-2*M-(C-1)*G)/C,Z=1.6,TOP1=66,FT=26,im=s.logo?new Image():null;if(im){im.src=s.logo;await im.decode()}
+  await Promise.all(['400','700'].map(w=>document.fonts.load(w+' 20px Vaz','A1آ').catch(()=>{})));
+  const cap=h=>Math.floor((H-2*M-TOP1-FT)/h),pg=h=>Math.max(1,Math.ceil(R.length/(cap(h)*C)));let n=pg(32);if(n>2){for(let h=31;h>=25;h--)if(pg(h)<=2){n=2;break}if(n>2)n=pg(25)}
+  let h=46;while(h>25&&pg(h)>n)h-=.5;const N=cap(h),z=Math.min(24,h*.64),c=document.createElement('canvas'),x=c.getContext('2d'),D=new J.jsPDF({unit:'mm',format:'a4',compress:true});c.width=W*Z;c.height=H*Z;
+  const font=(z,b=400)=>x.font=`${b} ${z}px Vaz, system-ui, sans-serif`,rtl=t=>/^[^A-Za-z\u0590-\u08ff]*[\u0590-\u08ff]/.test(t);
+  for(let i=0;i<n;i++){
+    x.setTransform(Z,0,0,Z,0,0);x.fillStyle='#fff';x.fillRect(0,0,W,H);x.textBaseline='middle';x.fillStyle='#171a26';x.direction='ltr';x.textAlign='left';font(28,700);const T='Price list '+Y;x.fillText(T,M,M+18);
+    const w0=x.measureText(T).width;font(20);x.fillStyle='#3f4456';x.fillText(R.length+(R.length===1?' fabric':' fabrics'),M+w0+18,M+19);
+    const nm=s.name||'Sange bezan';let rx=W-M;if(im){const k=Math.min(46/im.height,150/im.width);x.drawImage(im,rx-im.width*k,M-6,im.width*k,im.height*k);rx-=im.width*k+12}font(22,700);x.direction=rtl(nm)?'rtl':'ltr';x.textAlign='right';x.fillText(nm,rx,M+18);
+    for(let k=0;k<C;k++){
+      const L=R.slice((i*C+k)*N,(i*C+k+1)*N),X=M+k*(cw+G);if(!L.length)break;
+      L.forEach(([t,p],r)=>{
+        const y=M+TOP1+r*h;if(r%2===0){x.fillStyle='#eef1fb';x.fillRect(X,y,cw,h)}x.fillStyle='#171a26';font(z,700);x.direction='ltr';x.textAlign='right';const P=f(p,3),pw=x.measureText(P).width;x.fillText(P,X+cw-8,y+h/2+1);
+        t=t||'No name';const room=cw-pw-30;let q=z;font(q);const w=x.measureText(t).width;if(w>room){q=Math.max(z*.62,z*room/w*.98);font(q);if(x.measureText(t).width>room){while(t.length>1&&x.measureText(t+'…').width>room)t=t.slice(0,-1);t+='…'}}
+        x.direction=rtl(t)?'rtl':'ltr';x.textAlign='left';x.fillText(t,X+8,y+h/2+1);
+      });
+      x.strokeStyle='#b9bfd0';x.lineWidth=1.2;x.strokeRect(X,M+TOP1,cw,L.length*h);
+    }
+    font(17);x.fillStyle='#5b6072';x.direction='ltr';x.textAlign='center';x.fillText('Page '+(i+1)+' of '+n,W/2,H-M+8);
+    if(i)D.addPage('a4');D.addImage(c.toDataURL('image/jpeg',.9),'JPEG',0,0,210,297);
+  }
+  c.width=c.height=0;return D.output('blob');
+}
 function profileH(){
   const s=setD(),other=files().filter(x=>x.id!=='main'||FI!=='main').filter(x=>x.id!==FI);
   return`<div class="scroll"><section class="hero ph"><svg class="fold" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path fill="#fff" opacity=".07" d="M120 0C170 60 110 130 190 200H260C190 130 240 60 200 0z"/><path fill="#000" opacity=".14" d="M200 0C240 60 190 130 260 200H300C240 130 290 60 250 0z"/><path fill="#fff" opacity=".12" d="M250 0C290 60 240 130 300 200H350C300 130 340 70 310 0z"/><path fill="#000" opacity=".16" d="M310 0C340 70 300 130 350 200H380C340 130 380 60 350 0z"/><path fill="#fff" opacity=".09" d="M350 0C380 60 340 130 380 200H400V0z"/></svg>${s.logo?`<img src="${esc(s.logo)}" alt="">`:LOGO('lg')}<div><h1><bdi>${esc(s.name)||'Your shop'}</bdi></h1><p>Shop profile</p></div></section><div class="wide"><div class="tiles">${PROF.slice(1).map(tile).join('')}${years().includes(Y)&&live().length?tile('rolls'):''}</div>
@@ -1127,6 +1190,11 @@ $('app').addEventListener('click',e=>{
   if(a==='bk')withPin(backupAsk);
   if(['bone','bver','bday','bloc'].includes(a))backDo(a,A);
   if(a==='last')return lastAsk();
+  if(a==='plo'){LS.set('sb.'+A.dataset.k,A.dataset.k==='plg'?A.dataset.v==='true':A.dataset.v);return render()}
+  if(a==='ntall'){ntDone=!ntDone;return render()}
+  if(a==='ntx'||a==='ntdel'){const d=notes(),i=A.closest('[data-ni]').dataset.ni,r=d.rows.find(r=>r.i===i);if(!r)return render();const at=d.rows.indexOf(r),was=r.x;
+    if(a==='ntx'){r.x=was?0:1;save(d);render();return toast(was?'Back in your notes':'Done',()=>{const d=notes(),r=d.rows.find(r=>r.i===i);if(r){r.x=was||0;save(d);render()}})}
+    d.rows.splice(at,1);save(d);render();return toast('Note deleted',()=>{const d=notes();if(!d.rows.some(z=>z.i===i))d.rows.splice(at,0,r);save(d);render()})}
   if(a==='lastgo'){if(A.dataset.g1)god=A.dataset.g1;return go(A.dataset.p)}
   if(a==='sbar')return savedAsk();
   if(a==='upd'){A.disabled=true;window.sbUpdate().then(x=>{A.disabled=false;if(x!=='new')toast(x==='same'?'You have the newest version':'No connection. Try again when the internet is back.')});return}
@@ -1257,6 +1325,11 @@ function tables(k){
     ...(R.scale?[{t:'Weight of rolls and patti',head:['What','How many','Kg'],rows:rollK(R),v:R.kg,tl:'Only fabric',sum:1,int:1,c},{t:'Without and with rolls',head:['What','Without rolls','With rolls','Difference'],rows:rollW(R),v:'',c}]:[]),
     {t:'Each box',head:['Fabric','Rolls','Scale kg','Rolls kg','Fabric kg','AED','With rolls'],wd:[2.1,2.6,1.3,1.3,1.4,1.8,1.8],rows:B.map(x=>[x.n,x.only?'Whole amount':rollN(x).replace(/× Roll /g,'× '),x.k,x.off,x.kg,x.tot,x.totW]),v:r2(sum(B.map(x=>x.totW))),sums:[2,3,4,5],c},
     {t:'Good to know',head:['Notes'],wd:[1],rows:['Without rolls is your real fabric. With rolls counts the empty rolls and patti as fabric.','The sang stays without its rolls in both.','In metres, each number you wrote is one roll.','The rolls of the sang and of the godams are not counted.',...no].map(t=>[t]),v:'',c}]}
+  if(k==='prices')return[{t:'Price list',head:['Fabric','Price'],rows:priceR().rows.map(r=>[r[0]||'No name',r[1]]),v:'',c:'1C3AA9'}];
+  if(k==='shopG'||k==='shopGR'){ // the shop fabric, then each godam under it, and one total
+    const wr=k==='shopGR',a=tables(wr?'shopR':'shop')[0],G=godF(),sec=t=>Object.assign([t,null,null,null],{sec:1});
+    return[{t:'Shop fabric and godam'+(wr?', with rolls':''),head:a.head,rows:[sec(sName('shop')),...a.rows,...G.flatMap(g=>[sec(godN(g)),...g.rows.map(r=>[r.n||'No name',gm(r),r.p,gv(r)])])],v:r2(a.v+sum(G.map(gsum))),tl:wr?'Total together, rolls counted in':'Total together',sum:1,c:'1C3AA9'},
+      {t:'Shop and godam together',head:['What','AED'],rows:[[sName('shop'),a.v],...G.map(g=>[godN(g),gsum(g)])],v:r2(a.v+sum(G.map(gsum))),tl:'Total together',sum:1,c:'1C3AA9'}]}
   if(k==='discounts'){const r=discRows();return[{t:'Discount list',head:['Fabric','Metres','Price','AED'],rows:r,v:r2(sum(r.map(z=>z[3]))),c:'B8143A'}]}
   if(k==='godams')return godams().map(g=>({t:g.n,head:['Fabric','Price','Rolls','Metres','AED'],rows:g.rows.map(r=>[r.n,r.p,runs(r.m),gm(r),gv(r)]),v:gsum(g),c:'1C3AA9'}));
   if(k==='final'){const d=final(),T=fT(d),m=q=>d[q].filter(r=>r.v!=null||isAuto(r.s)).map(r=>[r.a,lv(r)]);return[{t:'What we have',head:['Line','AED'],rows:m('have'),v:T.h,c:'1C3AA9'},{t:'What we owe',head:['Line','AED'],rows:m('owe'),v:T.o,c:'B8143A'},{t:'Result',head:['Line','AED'],rows:[['What we have',T.h],['What we owe',T.o]],v:T.r,c:'171A26'}]}
@@ -1273,19 +1346,22 @@ function tables(k){
 }
 let xk='';
 function exportAsk(k){xk=k;
-  let T=tables(k).filter(x=>x.rows.length),name=k==='all'?'Everything':k==='shop'?'Fabric list':sName(k);const d=$('dlg'),both=T,two=k==='count'&&T.length>1,B=k==='shop'?found():[];if(k==='count'&&T.length===1)name+=', '+T[0].t.toLowerCase();
+  let T=tables(k).filter(x=>x.rows.length),name=k==='all'?'Everything':k==='shop'?'Fabric list':sName(k);const d=$('dlg'),both=T,two=k==='count'&&T.length>1,B=k==='shop'?found():[],G=['shop','fabric','godams'].includes(k)&&live().length?godF():[];if(k==='count'&&T.length===1)name+=', '+T[0].t.toLowerCase();
   if(!T.length)return toast('There is nothing to download here yet.');
-  d.innerHTML=`<h2>Download: <bdi>${esc(k==='shop'?sName(k):name)}</bdi></h2>${B.length?`<div class="tabs" id="look2"><button data-look2="list">List</button><button data-look2="boxes">Boxes, like the screen</button><button data-look2="rolls">Rolls and weight</button></div><div class="tabs" id="wrol" hidden><button data-wr="">Without rolls</button><button data-wr="1">With rolls</button></div><p id="lk2"></p>`:''}${two?`<div class="tabs three">${[['0','To measure'],['1','To weigh'],['','Both']].map(([n,t])=>`<button data-w="${n}">${t}</button>`).join('')}</div>`:''}<p>${setD().logo?'Your logo is on the file.':'You can add your logo on the Shop profile page.'}</p><p class="err" id="derr"></p><div class="acts"><button id="dno">Cancel</button><button class="sec" id="dx">Excel</button><button class="pri" id="dp">PDF</button></div>`;
+  d.innerHTML=`<h2>Download: <bdi>${esc(k==='shop'?sName(k):name)}</bdi></h2>${B.length?`<div class="tabs" id="look2"><button data-look2="list">List</button><button data-look2="boxes">Boxes, like the screen</button><button data-look2="rolls">Rolls and weight</button></div><div class="tabs" id="wrol" hidden><button data-wr="">Without rolls</button><button data-wr="1">With rolls</button></div>`:''}${G.length?`<div class="tabs two2t" id="wgod"><button data-wg="">Only ${k==='godams'?'godam':'shop'}</button><button data-wg="1">Shop and godam</button></div>`:''}${B.length||G.length||k==='prices'?'<p id="lk2"></p>':''}${two?`<div class="tabs three">${[['0','To measure'],['1','To weigh'],['','Both']].map(([n,t])=>`<button data-w="${n}">${t}</button>`).join('')}</div>`:''}<p>${setD().logo?'Your logo is on the file.':'You can add your logo on the Shop profile page.'}</p><p class="err" id="derr"></p><div class="acts"><button id="dno">Cancel</button><button class="sec" id="dx">Excel</button><button class="pri" id="dp">PDF</button></div>`;
   $('dno').onclick=()=>d.close();
   const pick=n=>{T=n===''?both:[both[n]];name='Checklist'+(n===''?'':', '+T[0].t.toLowerCase());d.querySelectorAll('[data-w]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===n))};
   if(two){d.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>pick(b.dataset.w));pick(cg==='m'?'0':'1')} // the list that is open comes first
-  let asB=false,wr=false,lv2='list';const canR=B.length&&live().some(b=>withRolls(b)!==b),how=v=>{lv2=v;asB=v==='boxes';LS.set('sb.pdf',v);const W=wr&&canR&&v!=='rolls';T=v==='rolls'?tables('rolls'):W?tables('shopR'):both;name=(asB?'Boxes':v==='rolls'?'Rolls and weight':'Fabric list')+(W?' with rolls':'');$('wrol').hidden=!canR||v==='rolls';d.querySelectorAll('[data-wr]').forEach(b=>b.setAttribute('aria-pressed',!!b.dataset.wr===wr));d.querySelectorAll('[data-look2]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.look2===v));$('dx').hidden=asB;
-    $('lk2').textContent=(asB?(B.length<live().length?'Only the '+B.length+(B.length===1?' box':' boxes')+' you see now.':B.length===1?'Your box.':'All '+B.length+' boxes.')+' Every measurement is written.'+(hid?' What you hide with the eye is not printed: '+['','the main amount','the amount of the boxes','every amount'][hid]+'.':''):v==='rolls'?'How many rolls and patti, their kg, and the amounts with and without them.':'All boxes, one line for each.')+(W?' The empty rolls and patti are counted as fabric, so this is not your real stock. The file says it too.':'')};
+  let asB=false,wr=false,wg=false,lv2='list';const wgUp=()=>d.querySelectorAll('[data-wg]').forEach(b=>b.setAttribute('aria-pressed',!!b.dataset.wg===wg)),GT=()=>' After the shop fabric come the godam fabrics, with one total for both.';const canR=B.length&&live().some(b=>withRolls(b)!==b),how=v=>{lv2=v;asB=v==='boxes';LS.set('sb.pdf',v);const W=wr&&canR&&v!=='rolls';const U=wg&&v!=='rolls';T=v==='rolls'?tables('rolls'):U?tables(W?'shopGR':'shopG'):W?tables('shopR'):both;name=(asB?'Boxes':v==='rolls'?'Rolls and weight':U?'Fabric':'Fabric list')+(U?' shop and godam':'')+(W?' with rolls':'');if($('wgod'))$('wgod').hidden=v==='rolls';wgUp();$('wrol').hidden=!canR||v==='rolls';d.querySelectorAll('[data-wr]').forEach(b=>b.setAttribute('aria-pressed',!!b.dataset.wr===wr));d.querySelectorAll('[data-look2]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.look2===v));$('dx').hidden=asB;
+    $('lk2').textContent=(asB?(B.length<live().length?'Only the '+B.length+(B.length===1?' box':' boxes')+' you see now.':B.length===1?'Your box.':'All '+B.length+' boxes.')+' Every measurement is written.'+(hid?' What you hide with the eye is not printed: '+['','the main amount','the amount of the boxes','every amount'][hid]+'.':''):v==='rolls'?'How many rolls and patti, their kg, and the amounts with and without them.':'All boxes, one line for each.')+(U?GT():'')+(W?' The empty rolls and patti are counted as fabric, so this is not your real stock. The file says it too.':'')};
   const run=(b,mk,ext)=>async()=>{const o=b.textContent;b.textContent='Making it…';b.disabled=true;$('derr').textContent='';
     try{await give(`Sange bezan ${isP(k)?'':Y+' '}${name}.${ext}`.replace(/[\\/:*?"<>|]/g,' '),await mk(T));d.close()}
     catch(e){$('derr').textContent=e.code==='declined'?'Not saved.':e.message==='net'?'Could not load the file maker. Check your internet and try again.':'The file could not be saved here. Open the page in a browser and try again.'}
     b.textContent=o;b.disabled=false};
-  $('dx').onclick=run($('dx'),excel,'xlsx');$('dp').onclick=run($('dp'),T=>asB?boxPdf(wr&&canR?B.map(withRolls):B,wr&&canR):pdf(T),'pdf');
+  $('dx').onclick=run($('dx'),excel,'xlsx');$('dp').onclick=run($('dp'),T=>asB?boxPdf(wr&&canR?B.map(withRolls):B,wr&&canR,wg?G:[]):k==='prices'?pricePdf(priceR().rows):pdf(T),'pdf');
+  if(k==='prices')$('lk2').textContent=both[0].rows.length+(both[0].rows.length===1?' fabric':' fabrics')+', only the name and the price. The PDF has 3 columns and uses as few pages as it can.';
+  const one=()=>{if(B.length)return how(lv2);T=wg?tables('shopG'):both;name=wg?'Fabric shop and godam':k==='shop'?'Fabric list':sName(k);wgUp();$('lk2').textContent=wg?GT().trim():''};
+  if(G.length){d.querySelectorAll('[data-wg]').forEach(b=>b.onclick=()=>{wg=!!b.dataset.wg;one()});if(!B.length)one()}
   if(B.length){d.querySelectorAll('[data-look2]').forEach(b=>b.onclick=()=>how(b.dataset.look2));d.querySelectorAll('[data-wr]').forEach(b=>b.onclick=()=>{wr=!!b.dataset.wr;how(lv2)});const v=LS.get('sb.pdf','list');how(v==='rolls'&&!tables('rolls').length?'list':v);d.querySelector('[data-look2=rolls]').hidden=!tables('rolls').length}
   d.showModal();
 }
@@ -1299,7 +1375,7 @@ async function excel(T){
     const w=wb.addWorksheet(q),n=x.head.length;if(img!=null){const im=new Image();im.src=s.logo;await im.decode();const k=60/im.height;w.addImage(img,{tl:{col:0,row:0},ext:{width:im.width*k,height:60}});w.getRow(1).height=50}
     w.addRow([]);w.addRow([(s.name?s.name+', ':'')+x.t+(isP(xk)?'':' '+Y)]).font={bold:true,size:14};
     const h=w.addRow(x.head);h.eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+x.c}}});
-    const from=w.rowCount+1;x.rows.forEach(r=>w.addRow(r));const to=w.rowCount,col=w.getColumn(n).letter;
+    const from=w.rowCount+1;x.rows.forEach(r=>{const z=w.addRow([...r]);if(r.sec){z.font={bold:true};for(let c=1;c<=n;c++)z.getCell(c).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE8EDFC'}}}});const to=w.rowCount,col=w.getColumn(n).letter;
     if(x.v!==''){const tot=w.addRow([x.tl||'Total']);for(const i of x.sums||[]){const l=w.getColumn(i+1).letter;tot.getCell(i+1).value={formula:`SUM(${l}${from}:${l}${to})`,result:r2(sum(x.rows.map(r=>r[i]||0)))}}tot.getCell(n).value=(x.t==='Result'||x.tl)&&!x.sum?{formula:`${col}${from}-${col}${to}`,result:x.v}:{formula:`SUM(${col}${from}:${col}${to})`,result:x.v};tot.font={bold:true}}
     x.head.forEach((t,c)=>{const C=w.getColumn(c+1);C.width=t==='No.'?8:t==='Rolls'?46:c&&t!=='Fabric'?16:34;if(c&&/AED|Metres|Price|balance|Profit|With|^Share$/.test(t))C.numFmt='#,##0.00'});
     for(let r=from-1;r<=(x.v===''?to:to+1);r++)for(let c=1;c<=n;c++)w.getCell(r,c).border={top:{style:'thin'},bottom:{style:'thin'},left:{style:'thin'},right:{style:'thin'}};
@@ -1315,14 +1391,15 @@ async function pdf(T){
   start();
   for(const q of T){
     const n=q.head.length,wd=q.wd||q.head.map((h,i)=>h==='Rolls'?3:i?1.4:2.6),u=(W-2*M)/sum(wd),X=[M];wd.forEach((v,i)=>X.push(X[i]+v*u));
-    const line=(r,o={})=>{const h=42;if(y+h>H-M){start();if(!o.head)line(q.head,{head:1})}if(o.head){x.fillStyle='#'+q.c;x.fillRect(M,y,W-2*M,h)}x.fillStyle=o.head?'#fff':'#171a26';font(21,o.head||o.b);r.forEach((v,i)=>{if(q.tick&&!o.head&&i===n-1){const z=26,a=(X[i]+X[i+1]-z)/2,b=y+(h-z)/2;x.lineWidth=2;x.strokeStyle='#171a26';x.strokeRect(a,b,z,z);if(v){x.lineWidth=4;x.beginPath();x.moveTo(a+5,b+14);x.lineTo(a+11,b+20);x.lineTo(a+22,b+6);x.stroke()}x.lineWidth=1;return}if(v==null||v==='')return;const left=!i||q.tick&&i===1||i===1&&q.head[1]==='Rolls'&&n===7;const num1=typeof v==='number';font(21,o.head||o.b);if(num1||i===1&&n===7){const l=!num1?v:q.int===i?f(v):v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),m=x.measureText(l).width,a=wd[i]*u-20;if(m>a)font(Math.floor(21*a/m),o.b)} // a long number gets smaller, never cut
+    const line=(r,o={})=>{const h=42;if(y+h>H-M){start();if(!o.head)line(q.head,{head:1})}if(o.head){x.fillStyle='#'+q.c;x.fillRect(M,y,W-2*M,h)}if(o.sec){x.fillStyle='#e8edfc';x.fillRect(M,y,W-2*M,h)}x.fillStyle=o.head?'#fff':'#171a26';font(21,o.head||o.b);r.forEach((v,i)=>{if(q.tick&&!o.head&&i===n-1){const z=26,a=(X[i]+X[i+1]-z)/2,b=y+(h-z)/2;x.lineWidth=2;x.strokeStyle='#171a26';x.strokeRect(a,b,z,z);if(v){x.lineWidth=4;x.beginPath();x.moveTo(a+5,b+14);x.lineTo(a+11,b+20);x.lineTo(a+22,b+6);x.stroke()}x.lineWidth=1;return}if(v==null||v==='')return;const left=!i||q.tick&&i===1||i===1&&q.head[1]==='Rolls'&&n===7;const num1=typeof v==='number';font(21,o.head||o.b);if(num1||i===1&&n===7){const l=!num1?v:q.int===i?f(v):v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),m=x.measureText(l).width,a=wd[i]*u-20;if(m>a)font(Math.floor(21*a/m),o.b)} // a long number gets smaller, never cut
       const t=fit(num1&&q.int===i?f(v):num1?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):v,wd[i]*u-20);x.direction=/^[\s\d]*[\u0600-\u06ff]/.test(t)?'rtl':'ltr';x.textAlign=left?'left':'right';x.fillText(t,left?X[i]+10:X[i+1]-10,y+h/2+1)});x.strokeStyle='#8a90a6';x.strokeRect(M,y,W-2*M,h);for(let i=1;i<n;i++){x.beginPath();x.moveTo(X[i],y);x.lineTo(X[i],y+h);x.stroke()}y+=h};
-    if(y+190>H-M)start();x.fillStyle='#171a26';font(28,1);x.textAlign='left';x.fillText(q.t,M,y+18);y+=48;line(q.head,{head:1});q.rows.forEach(r=>line(r));if(q.v!=='')line([q.tl||'Total',...Array(n-2).fill(null).map((z,i)=>q.sums?.includes(i+1)?r2(sum(q.rows.map(r=>r[i+1]||0))):null),q.v],{b:1});y+=46;
+    if(y+190>H-M)start();x.fillStyle='#171a26';font(28,1);x.textAlign='left';x.fillText(q.t,M,y+18);y+=48;line(q.head,{head:1});q.rows.forEach(r=>{if(r.sec&&y+126>H-M){start();line(q.head,{head:1})}line(r,r.sec?{b:1,sec:1}:{})});if(q.v!=='')line([q.tl||'Total',...Array(n-2).fill(null).map((z,i)=>q.sums?.includes(i+1)?r2(sum(q.rows.map(r=>r[i+1]||0))):null),q.v],{b:1});y+=46;
   }
   const d=new J.jsPDF({unit:'px',format:[W,H],compress:true});pages.forEach((p,i)=>{if(i)d.addPage([W,H]);d.addImage(p.toDataURL('image/jpeg',.85),'JPEG',0,0,W,H)});return d.output('blob');
 }
 // ---- the boxes on paper, as they look on the screen, but with every measurement
-async function boxPdf(B,wr=false){
+async function boxPdf(B,wr=false,GD=[]){
+  const gB=g=>g.rows.map(r=>({id:r.i,n:r.n,p:r.p,m:r.m,w:[],a:[],d:[]})),both=r2(sum(B.map(b=>calc(b).total))+sum(GD.map(gsum)));
   const J=await lib('jspdf.js','jspdf'),s=setD(),W=1240,H=1754,M=48,G=14,C=4,cw=(W-2*M-(C-1)*G)/C,P=16,LH=27,NH=30,FOOT=40,Z=1.5,im=s.logo?new Image():null;if(im){im.src=s.logo;await im.decode()}
   await Promise.all(['400','700','800'].map(w=>document.fonts.load(w+' 20px Vaz','A1آ').catch(()=>{})));
   const c=document.createElement('canvas'),x=c.getContext('2d');c.width=W*Z;c.height=H*Z;const font=(z,b=400)=>x.font=`${b} ${z}px Vaz, system-ui, sans-serif`,rtl=t=>/^[^A-Za-z\u0590-\u08ff]*[\u0590-\u08ff]/.test(t);
@@ -1338,10 +1415,12 @@ async function boxPdf(B,wr=false){
   };
   // rows of four; a box with very many numbers gets a wider card, and the last card of a row fills what is left
   const rows=[];let row=[],used1=0;const shut=()=>{if(!row.length)return;if(used1<C&&rows.next){const l=row.pop();row.push(make(l.b,l.span+C-used1))}rows.push(row);row=[];used1=0};
-  for(const b of B){let k=make(b,1);if(k.L.length>9)k=make(b,2);if(k.L.length>14)k=make(b,4);if(used1+k.span>C){rows.next=true;shut()}row.push(k);used1+=k.span}rows.next=false;shut();
+  const pack=B=>{for(const b of B){let k=make(b,1);if(k.L.length>9)k=make(b,2);if(k.L.length>14)k=make(b,4);if(used1+k.span>C){rows.next=true;shut()}row.push(k);used1+=k.span}rows.next=false;shut();};
+  if(GD.length)rows.push({head:sName('shop'),v:sum(B.map(b=>calc(b).total))});pack(B);for(const g of GD){rows.push({head:godN(g),v:gsum(g)});pack(gB(g))}
   // pages
   const RT='With rolls: the empty rolls and patti are counted as fabric. This is not the real stock.',top0=(im?150:120)+(wr?hid&1?0:32:0),pages=[[]];let y=M+top0;const room1=()=>H-M-FOOT-y,turn=()=>{pages.push([]);y=M+46};
   for(const r of rows){
+    if(r.head){if(room1()<230)turn();pages.at(-1).push({head:r,y});y+=46;continue}
     let h=Math.max(...r.map(k=>k.h));const full=H-2*M-FOOT-46;
     if(h>full){ // longer than a page: it goes on over the next pages
       let k=r[0],rest=k.L,first=true;while(rest.length){if(room1()<400)turn();const fits=Math.floor((room1()-2*P-k.nm.length*NH-60)/LH),L=rest.slice(0,fits);rest=rest.slice(fits);const part={...k,L,more:rest.length>0,cont:!first,h:2*P+k.nm.length*NH+4+L.length*LH+44};pages.at(-1).push({k:part,x:M,y,h:part.h});y+=part.h+G;first=false;if(rest.length)turn()}
@@ -1359,9 +1438,9 @@ async function boxPdf(B,wr=false){
   for(const[i,pg]of pages.entries()){
     x.setTransform(Z,0,0,Z,0,0);x.fillStyle='#fff';x.fillRect(0,0,W,H);x.textBaseline='middle';x.fillStyle='#171a26';
     if(!i){if(im){const k=Math.min(110/im.height,300/im.width);x.drawImage(im,W-M-im.width*k,M-6,im.width*k,im.height*k)}
-      font(32,700);x.direction=R0?'rtl':'ltr';x.textAlign='left';if(R0)x.textAlign='right';x.fillText(nm,R0?M+x.measureText(nm).width:M,M+16);x.direction='ltr';x.textAlign='left';font(22);x.fillText('Year '+Y+', '+sName('shop')+', '+B.length+(B.length===1?' box':' boxes'),M,M+54);if(!(hid&1)){font(26,800);x.fillText('AED '+f(sum(B.map(b=>calc(b).total))),M,M+90)}if(wr){font(22,700);x.fillStyle='#b8143a';x.fillText(RT,M,M+(hid&1?90:124));x.fillStyle='#171a26'}}
+      font(32,700);x.direction=R0?'rtl':'ltr';x.textAlign='left';if(R0)x.textAlign='right';x.fillText(nm,R0?M+x.measureText(nm).width:M,M+16);x.direction='ltr';x.textAlign='left';font(22);x.fillText('Year '+Y+', '+sName('shop')+(GD.length?' and godam':'')+', '+B.length+(B.length===1?' box':' boxes')+(GD.length?' and '+sum(GD.map(g=>g.rows.length))+' in godam':''),M,M+54);if(!(hid&1)){font(26,800);x.fillText('AED '+f(both),M,M+90)}if(wr){font(22,700);x.fillStyle='#b8143a';x.fillText(RT,M,M+(hid&1?90:124));x.fillStyle='#171a26'}}
     else{font(20);x.direction='ltr';x.textAlign='left';const t='Year '+Y+', '+sName('shop');x.fillText(t,M,M+14);if(wr){const w=x.measureText(t+'  ').width;font(20,700);x.fillStyle='#b8143a';x.fillText(RT,M+w,M+14);x.fillStyle='#171a26'}}
-    for(const o of pg)card1(o);
+    for(const o of pg)if(o.head){font(25,700);x.fillStyle='#1c3aa9';const t=o.head.head,A=rtl(t);x.direction=A?'rtl':'ltr';x.textAlign='left';const w=x.measureText(t).width;x.fillText(t,M,o.y+20);x.direction='ltr';if(!(hid&1)){font(22);x.fillStyle='#3f4456';x.fillText('AED '+f(o.head.v),M+w+16,o.y+21)}}else card1(o);
     font(18);x.fillStyle='#5b6072';x.direction='ltr';x.textAlign='center';x.fillText('Page '+(i+1)+' of '+pages.length,W/2,H-M+6);
     if(i)D.addPage('a4');D.addImage(c.toDataURL('image/jpeg',.88),'JPEG',0,0,210,297);if(i%4===3)await new Promise(r=>setTimeout(r));
   }
