@@ -376,11 +376,12 @@ function newPin(){
 
 // ---- the list
 // metres or kg without a price count as 0 in the total. A box with only a whole amount needs no price.
-const noPrice=b=>!b.p&&!!(b.m.length||b.w.length||!b.a.length);
+const onlyA=b=>!b.m.length&&!b.w.length&&(b.a.length>0||b.tab==='a');
+const noPrice=b=>!b.p&&!onlyA(b),priceT=b=>onlyA(b)?'Amount':b.p!=null?f(b.p,3):'No price';
 const counts=all=>{const todo=all.filter(b=>!b.ca).length,np=all.filter(noPrice).length;$('cnt').textContent=all.length+(all.length===1?' box':' boxes')+(todo?', '+todo+' not checked':'');$('vnp').textContent='No price'+(np?' ('+np+')':'')};
 function card(b){
   const c=calc(b),q=b.m.length||b.w.length,parts=[...plus(b.m).map(x=>f(x)),...(b.w.length?[f(sum(b.w.map(net)))+' kg']:[])],gone=sold(b.m),off=[...b.d.map(x=>f(x)+' m'),...(b.dk||[]).map(x=>f(x)+' kg'),...(b.da||[]).map(x=>'AED '+f(x))];
-  return`<button class="box${cur?.id===b.id?' on':''}" data-id="${esc(b.id)}"><span class="bt"><b dir="auto">${esc(b.n)||'No name'}</b><span class="pr">${b.p!=null?f(b.p,3):noPrice(b)?'No price':'Amount'}</span></span><span class="ms">${parts.join(' + ')}${gone.length?' − '+gone.map(x=>f(x)).join(' − ')+' sold':''}</span>${off.length?`<span class="off">− ${off.join(' − ')}</span>`:''}<span class="bb"><strong class="${b.ca?'ha':''}">${f(c.total)}</strong>${q?`<span class="mt${b.cm?' hm':''}">${f(c.met)} m</span>`:''}</span></button>`;
+  return`<button class="box${cur?.id===b.id?' on':''}" data-id="${esc(b.id)}"><span class="bt"><b dir="auto">${esc(b.n)||'No name'}</b><span class="pr">${priceT(b)}</span></span><span class="ms">${parts.join(' + ')}${gone.length?' − '+gone.map(x=>f(x)).join(' − ')+' sold':''}</span>${off.length?`<span class="off">− ${off.join(' − ')}</span>`:''}<span class="bb"><strong class="${b.ca?'ha':''}">${f(c.total)}</strong>${q?`<span class="mt${b.cm?' hm':''}">${f(c.met)} m</span>`:''}</span></button>`;
 }
 function found(){
   const q=$('q').value.trim(),v=num(q),ql=clean(q).toLowerCase(),qn=q.toLowerCase();let a=live();
@@ -422,6 +423,7 @@ function fill(){
   put('n',cur.n);put('p',cur.p);put('sm',cur.sm);put('sk',cur.sk);put('rw',wt.rw);put('pwt',wt.pw);
   document.querySelectorAll('#tabs [data-t]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.t===cur.tab));
   $('pm').hidden=cur.tab!=='m';$('pw').hidden=cur.tab!=='w';$('pa').hidden=cur.tab!=='a';
+  $('p').closest('label').hidden=cur.tab==='a'; // the amount is already the total. A price typed before stays in the box.
   parts();
 }
 function parts(){
@@ -459,7 +461,13 @@ function sight(){
   const v=visualViewport,end=(v?v.height+v.offsetTop:innerHeight)-4,I=$('in'),box=id==='cw'?$('pw').querySelector('.k3'):el.parentNode.querySelector('.add'),r=el.getBoundingClientRect();
   if(r.bottom>end||r.top<I.getBoundingClientRect().top+box.offsetHeight-20)I.scrollTop+=box.getBoundingClientRect().top-I.getBoundingClientRect().top;
 }
-visualViewport?.addEventListener('resize',()=>{if(cur)sight()});
+// On a wide screen the boxes stand beside the open box. With the keyboard up, what is above them folds away, so they stay in sight.
+function room(){
+  const v=visualViewport;if(v&&v.scale>1.05)return;const wide=innerWidth>=900,A=$('app'),kb=wide&&v?Math.round(innerHeight-v.height-v.offsetTop):0,was=A.classList.contains('low');
+  A.style.setProperty('--kb',(kb>120?kb:0)+'px');A.classList.toggle('low',wide&&(v?.height??innerHeight)<=540);
+  if(!was&&A.classList.contains('low')&&cur){const e=$('body').querySelector('.box.on');if(e){const a=e.getBoundingClientRect(),b=$('body').getBoundingClientRect();if(a.top<b.top+10)$('body').scrollTop+=a.top-b.top-10;else if(a.bottom>b.bottom-10)$('body').scrollTop+=Math.min(a.top-b.top-10,a.bottom-b.bottom+10)}}
+}
+(window.visualViewport||window).addEventListener('resize',()=>{room();if(cur)sight()});
 // what this box has under the other two buttons, so nothing seems gone
 function other(){
   const b=cur,L=[['m',b.m.length&&'Metres: '+runs(b.m)],['w',b.w.length&&'Kg: '+b.w.map(w=>f(net(w))).join(' + ')],['a',b.a.length&&'Whole amount: '+b.a.map(x=>f(x)).join(' + ')]].filter(([k,t])=>t&&k!==b.tab);
@@ -467,7 +475,7 @@ function other(){
 }
 let sameO=null; // the box whose list of same prices is open
 function same(){
-  const s=cur.p==null?[]:live().filter(x=>x.id!==cur.id&&x.p===cur.p),el=$('same');
+  const s=cur.p==null||cur.tab==='a'?[]:live().filter(x=>x.id!==cur.id&&x.p===cur.p),el=$('same');
   el.hidden=!s.length||Date.now()-cur.c>36e5;
   if(el.hidden)return;const on=sameO===cur.id;
   el.innerHTML=`<button type="button" class="smh" data-same aria-expanded="${on}"><span>Price ${f(cur.p,3)} already has ${s.length===1?'a box':s.length+' boxes'}</span>${ico('M6 9l6 6 6-6')}</button>${on?`<p>Tap a box to add this one to it.</p><div class="sml">${s.map(x=>`<button data-join="${esc(x.id)}"><bdi>${esc(x.n)||'No name'}</bdi>, ${f(calc(x).met)} m</button>`).join('')}</div>`:''}`;
@@ -499,7 +507,7 @@ function add(k,quiet){ // returns false when what is typed cannot be used
 }
 function flush(){for(const k in F)if(!add(k,true)){if(k!=='d'&&cur.tab!==k){cur.tab=k;fill()}$(F[k][0]).focus();return false}return true}
 function close(){tickFor(cur);flushLive();cur=null;edit=null;$('app').classList.remove('open');ui();draw()}
-const fresh=o=>open(blank({tab:cur?.tab??LS.get('sb.tab','m'),...o}),o?.p!=null&&!o.n?'n':o?.n?'p':'n');
+const fresh=o=>{const b=blank({tab:cur?.tab??LS.get('sb.tab','m'),...o});if(b.tab==='a'&&o?.p!=null)b.tab='m';open(b,o?.p!=null&&!o.n?'n':o?.n?(b.tab==='a'?'ia':'p'):'n')};
 let undoF=null;
 function toast(t,fn){$('tt').textContent=t;undoF=fn;$('undo').hidden=!fn;$('toast').hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>$('toast').hidden=true,7000)}
 
@@ -530,13 +538,13 @@ for(const[i,k]of[['p','p'],['sm','sm'],['sk','sk']])$(i).oninput=()=>{
 for(const[i,k]of[['rw','rw'],['pwt','pw']])$(i).oninput=()=>{const v=num($(i).value);if(v>=0){save({id:'weights',k:'weights',t:0,...boxes.get('weights'),[k]:v});hintNet()}};
 function hintNet(){const w=readW();$('wx').placeholder=w.k>0&&w.r>=0&&w.p>=0?f(Math.max(0,w.k-w.r*w.rw-w.p*w.pw),3):''}
 for(const k in F)F[k].forEach(i=>$(i).oninput=()=>{$('e'+k).textContent='';if(k==='w')hintNet();ui()});
-const nxt={n:()=>$('p').focus(),p:()=>$(cur.tab==='w'?(cur.sm?'wk':'sm'):F[cur.tab][0]).focus(),sm:()=>$('sk').focus(),sk:()=>$('wk').focus(),wk:()=>$('wk').value.trim()||!cur.w.length?(document.querySelector('.ro').hidden?add('w'):$('wr').focus()):nextBox(),wr:()=>add('w'),wp:()=>add('w'),wx:()=>add('w'),im:()=>$('im').value.trim()||!cur.m.length?add('m'):nextBox(),ia:()=>add('a'),id:()=>add('d')};
+const nxt={n:()=>$(cur.tab==='a'?'ia':'p').focus(),p:()=>$(cur.tab==='w'?(cur.sm?'wk':'sm'):F[cur.tab][0]).focus(),sm:()=>$('sk').focus(),sk:()=>$('wk').focus(),wk:()=>$('wk').value.trim()||!cur.w.length?(document.querySelector('.ro').hidden?add('w'):$('wr').focus()):nextBox(),wr:()=>add('w'),wp:()=>add('w'),wx:()=>add('w'),im:()=>$('im').value.trim()||!cur.m.length?add('m'):nextBox(),ia:()=>add('a'),id:()=>add('d')};
 $('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&nxt[e.target.id]){e.preventDefault();nxt[e.target.id]()}});
 $('in').addEventListener('click',e=>{
   const al=e.target.closest('[data-all]');if(al){const id=al.dataset.all;allOpen.has(id)?allOpen.delete(id):allOpen.add(id);if(listN[id])listN[id].s=1e6;parts();return}
   if(e.target.closest('[data-same]')){sameO=sameO===cur.id?null:cur.id;same();$('same').querySelector('[data-same]').focus({preventScroll:true});return}
   const g=s=>e.target.closest(s),t=g('[data-t]'),a=g('[data-add]'),r=g('[data-rem]'),c=g('[data-k]'),j=g('[data-join]');
-  if(t){if(!flush())return;cur.tab=t.dataset.t;LS.set('sb.tab',cur.tab);if(used(cur))save(cur);fill();if(cur[cur.tab].length&&matchMedia('(pointer:coarse)').matches)document.activeElement.blur();else{$(cur.tab==='w'&&!cur.sm?'sm':F[cur.tab][0]).focus();sight()}}
+  if(t){if(!flush())return;const was=cur.tab;cur.tab=t.dataset.t;LS.set('sb.tab',cur.tab);if(cur.tab==='a'&&onlyA(cur))dm='da';else if(was==='a'&&cur.tab!=='a')dm='d';if(used(cur)){save(cur);patch(cur)}fill();if(cur[cur.tab].length&&matchMedia('(pointer:coarse)').matches)document.activeElement.blur();else{$(cur.tab==='w'&&!cur.sm?'sm':F[cur.tab][0]).focus();sight()}}
   if(a)add(a.dataset.add);
   const d2=g('[data-dm2]');if(d2){if(!add('d',true))return;dm=d2.dataset.dm2;parts();$('id').focus()}
   if(c){
@@ -1157,7 +1165,7 @@ async function importX(file){
 // ---- PDF and Excel
 function tables(k){
   const L=(l,d,D)=>{const c=[...D.f],sorted=D.m?[...d.rows].sort((a,b)=>a.d.localeCompare(b.d)):d.rows;return{t:sName(l),head:[...c.map(x=>x[1]),D.v||'AED'],rows:sorted.map(r=>[...c.map(([q])=>q==='d'&&D.m?mon(r.d):r[q]||''),r.v??null]),v:vsum(d),c:'1C3AA9'}};
-  if(k==='shop'||k==='fabric')return[{t:sName(k)==='Fabric list'||k==='shop'?'Fabric list':sName(k),head:['Fabric','Metres','Price','AED'],rows:live().sort((a,b)=>a.c-b.c).map(b=>{const c=calc(b);return[b.n||'No name',b.m.length||b.w.length?c.met:null,b.p,c.total]}),v:shopT(),c:'1C3AA9'}];
+  if(k==='shop'||k==='fabric')return[{t:sName(k)==='Fabric list'||k==='shop'?'Fabric list':sName(k),head:['Fabric','Metres','Price','AED'],rows:live().sort((a,b)=>a.c-b.c).map(b=>{const c=calc(b);return[b.n||'No name',b.m.length||b.w.length?c.met:null,onlyA(b)?null:b.p,c.total]}),v:shopT(),c:'1C3AA9'}];
   if(k==='discounts'){const r=discRows();return[{t:'Discount list',head:['Fabric','Metres','Price','AED'],rows:r,v:r2(sum(r.map(z=>z[3]))),c:'B8143A'}]}
   if(k==='godams')return godams().map(g=>({t:g.n,head:['Fabric','Price','Rolls','Metres','AED'],rows:g.rows.map(r=>[r.n,r.p,runs(r.m),gm(r),gv(r)]),v:gsum(g),c:'1C3AA9'}));
   if(k==='final'){const d=final(),T=fT(d),m=q=>d[q].filter(r=>r.v!=null||isAuto(r.s)).map(r=>[r.a,lv(r)]);return[{t:'What we have',head:['Line','AED'],rows:m('have'),v:T.h,c:'1C3AA9'},{t:'What we owe',head:['Line','AED'],rows:m('owe'),v:T.o,c:'B8143A'},{t:'Result',head:['Line','AED'],rows:[['What we have',T.h],['What we owe',T.o]],v:T.r,c:'171A26'}]}
@@ -1174,17 +1182,21 @@ function tables(k){
 }
 let xk='';
 function exportAsk(k){xk=k;
-  let T=tables(k).filter(x=>x.rows.length),name=k==='all'?'Everything':k==='shop'?'Fabric list':sName(k);const d=$('dlg'),both=T,two=k==='count'&&T.length>1;if(k==='count'&&T.length===1)name+=', '+T[0].t.toLowerCase();
+  let T=tables(k).filter(x=>x.rows.length),name=k==='all'?'Everything':k==='shop'?'Fabric list':sName(k);const d=$('dlg'),both=T,two=k==='count'&&T.length>1,B=k==='shop'?found():[];if(k==='count'&&T.length===1)name+=', '+T[0].t.toLowerCase();
   if(!T.length)return toast('There is nothing to download here yet.');
-  d.innerHTML=`<h2>Download: <bdi>${esc(name)}</bdi></h2>${two?`<div class="tabs three">${[['0','To measure'],['1','To weigh'],['','Both']].map(([n,t])=>`<button data-w="${n}">${t}</button>`).join('')}</div>`:''}<p>${setD().logo?'Your logo is on the file.':'You can add your logo on the Shop profile page.'}</p><p class="err" id="derr"></p><div class="acts"><button id="dno">Cancel</button><button class="sec" id="dx">Excel</button><button class="pri" id="dp">PDF</button></div>`;
+  d.innerHTML=`<h2>Download: <bdi>${esc(k==='shop'?sName(k):name)}</bdi></h2>${B.length?`<div class="tabs two2t" id="look2"><button data-look2="list">List</button><button data-look2="boxes">Boxes, like the screen</button></div><p id="lk2"></p>`:''}${two?`<div class="tabs three">${[['0','To measure'],['1','To weigh'],['','Both']].map(([n,t])=>`<button data-w="${n}">${t}</button>`).join('')}</div>`:''}<p>${setD().logo?'Your logo is on the file.':'You can add your logo on the Shop profile page.'}</p><p class="err" id="derr"></p><div class="acts"><button id="dno">Cancel</button><button class="sec" id="dx">Excel</button><button class="pri" id="dp">PDF</button></div>`;
   $('dno').onclick=()=>d.close();
   const pick=n=>{T=n===''?both:[both[n]];name='Checklist'+(n===''?'':', '+T[0].t.toLowerCase());d.querySelectorAll('[data-w]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===n))};
   if(two){d.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>pick(b.dataset.w));pick(cg==='m'?'0':'1')} // the list that is open comes first
+  let asB=false;const how=v=>{asB=v==='boxes';LS.set('sb.pdf',v);name=asB?'Boxes':'Fabric list';d.querySelectorAll('[data-look2]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.look2===v));$('dx').hidden=asB;
+    $('lk2').textContent=asB?(B.length<live().length?'Only the '+B.length+(B.length===1?' box':' boxes')+' you see now.':B.length===1?'Your box.':'All '+B.length+' boxes.')+' Every measurement is written.'+(hid?' The total on top is hidden, so it is not printed.':''):'All boxes, one line for each.'};
   const run=(b,mk,ext)=>async()=>{const o=b.textContent;b.textContent='Making it…';b.disabled=true;$('derr').textContent='';
     try{await give(`Sange bezan ${isP(k)?'':Y+' '}${name}.${ext}`.replace(/[\\/:*?"<>|]/g,' '),await mk(T));d.close()}
     catch(e){$('derr').textContent=e.code==='declined'?'Not saved.':e.message==='net'?'Could not load the file maker. Check your internet and try again.':'The file could not be saved here. Open the page in a browser and try again.'}
     b.textContent=o;b.disabled=false};
-  $('dx').onclick=run($('dx'),excel,'xlsx');$('dp').onclick=run($('dp'),pdf,'pdf');d.showModal();
+  $('dx').onclick=run($('dx'),excel,'xlsx');$('dp').onclick=run($('dp'),T=>asB?boxPdf(B):pdf(T),'pdf');
+  if(B.length){d.querySelectorAll('[data-look2]').forEach(b=>b.onclick=()=>how(b.dataset.look2));how(LS.get('sb.pdf','list'))}
+  d.showModal();
 }
 async function give(filename,data){
     const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);
@@ -1216,6 +1228,52 @@ async function pdf(T){
     if(y+190>H-M)start();x.fillStyle='#171a26';font(28,1);x.textAlign='left';x.fillText(q.t,M,y+18);y+=48;line(q.head,{head:1});q.rows.forEach(r=>line(r));if(q.v!=='')line([q.tl||'Total',...Array(n-2).fill(null),q.v],{b:1});y+=46;
   }
   const d=new J.jsPDF({unit:'px',format:[W,H],compress:true});pages.forEach((p,i)=>{if(i)d.addPage([W,H]);d.addImage(p.toDataURL('image/jpeg',.85),'JPEG',0,0,W,H)});return d.output('blob');
+}
+// ---- the boxes on paper, as they look on the screen, but with every measurement
+async function boxPdf(B){
+  const J=await lib('jspdf.js','jspdf'),s=setD(),W=1240,H=1754,M=48,G=14,C=4,cw=(W-2*M-(C-1)*G)/C,P=16,LH=27,NH=30,FOOT=40,Z=1.5,im=s.logo?new Image():null;if(im){im.src=s.logo;await im.decode()}
+  await Promise.all(['400','700','800'].map(w=>document.fonts.load(w+' 20px Vaz','A1آ').catch(()=>{})));
+  const c=document.createElement('canvas'),x=c.getContext('2d');c.width=W*Z;c.height=H*Z;const font=(z,b=400)=>x.font=`${b} ${z}px Vaz, system-ui, sans-serif`,rtl=t=>/^[^A-Za-z\u0590-\u08ff]*[\u0590-\u08ff]/.test(t);
+  const wrap=(words,w,sep=' ')=>{const o=[];let l='';for(let t of words){if(l&&x.measureText(l+sep+t+(sep===' '?'':sep.trimEnd())).width>w){o.push(l+(sep===' '?'':sep.trimEnd()));l=''}while(!l&&t.length>1&&x.measureText(t).width>w){let n=t.length-1;while(n>1&&x.measureText(t.slice(0,n)).width>w)n--;o.push(t.slice(0,n));t=t.slice(n)}l=l?l+sep+t:t}if(l)o.push(l);return o};
+  // what is on one card, at one width
+  const make=(b,span)=>{
+    const w=span*cw+(span-1)*G-2*P,k=calc(b),gone=sold(b.m),q=b.m.length||b.w.length,pr=priceT(b);font(20,700);const pw=x.measureText(pr).width+18;font(21,700);const nm=wrap((b.n||'No name').split(/\s+/).filter(Boolean),w-pw-10);
+    font(19);const L=[],put=(t,red)=>L.push(...t.map(t=>({t,red})));
+    put(wrap(plus(b.m).map(v=>f(v)),w,' + '));if(gone.length)put(wrap(gone.map((v,i)=>(i?'':'− ')+f(v)+(i===gone.length-1?' sold':'')),w,' − '));
+    if(b.w.length)put(wrap(b.w.map((v,i)=>f(net(v))+(i===b.w.length-1?' kg':'')),w,' + '));if(b.a.length&&(q||b.a.length>1))put(wrap(b.a.map((v,i)=>(i?'':'AED ')+f(v)),w,' + '));
+    const off=[...b.d.map(v=>f(v)+' m'),...(b.dk||[]).map(v=>f(v)+' kg'),...(b.da||[]).map(v=>'AED '+f(v))];if(off.length)put(wrap(off.map((v,i)=>(i?'':'− ')+v),w,' − '),1);
+    return{b,span,w,pr,pw,nm,L,tot:f(k.total),met:q?f(k.met)+' m':'',h:Math.max(150,2*P+nm.length*NH+4+L.length*LH+8+36)};
+  };
+  // rows of four; a box with very many numbers gets a wider card, and the last card of a row fills what is left
+  const rows=[];let row=[],used1=0;const shut=()=>{if(!row.length)return;if(used1<C&&rows.next){const l=row.pop();row.push(make(l.b,l.span+C-used1))}rows.push(row);row=[];used1=0};
+  for(const b of B){let k=make(b,1);if(k.L.length>9)k=make(b,2);if(k.L.length>14)k=make(b,4);if(used1+k.span>C){rows.next=true;shut()}row.push(k);used1+=k.span}rows.next=false;shut();
+  // pages
+  const top0=im?150:120,pages=[[]];let y=M+top0;const room1=()=>H-M-FOOT-y,turn=()=>{pages.push([]);y=M+46};
+  for(const r of rows){
+    let h=Math.max(...r.map(k=>k.h));const full=H-2*M-FOOT-46;
+    if(h>full){ // longer than a page: it goes on over the next pages
+      let k=r[0],rest=k.L,first=true;while(rest.length){if(room1()<400)turn();const fits=Math.floor((room1()-2*P-k.nm.length*NH-60)/LH),L=rest.slice(0,fits);rest=rest.slice(fits);const part={...k,L,more:rest.length>0,cont:!first,h:2*P+k.nm.length*NH+4+L.length*LH+44};pages.at(-1).push({k:part,x:M,y,h:part.h});y+=part.h+G;first=false;if(rest.length)turn()}
+      continue}
+    if(h>room1())turn();let X=M;for(const k of r){pages.at(-1).push({k,x:X,y,h});X+=k.span*(cw+G)}y+=h+G;
+  }
+  const card1=({k,x:X,y:Y0,h})=>{const w=k.w+2*P;x.lineWidth=1.5;x.strokeStyle='#b9bfd0';x.fillStyle='#fff';x.beginPath();x.roundRect(X,Y0,w,h,14);x.fill();x.stroke();x.textBaseline='middle';
+    let y=Y0+P;font(20,700);x.fillStyle='#e8edfc';x.beginPath();x.roundRect(X+w-P-k.pw,y-1,k.pw,30,7);x.fill();x.fillStyle='#1c3aa9';x.direction='ltr';x.textAlign='center';x.fillText(k.pr,X+w-P-k.pw/2,y+15);
+    font(21,700);x.fillStyle='#171a26';const R1=rtl(k.b.n||'');x.direction=R1?'rtl':'ltr';x.textAlign=R1?'right':'left';for(const t of k.nm){x.fillText(t,R1?X+w-P-k.pw-10:X+P,y+15);y+=NH}
+    x.direction='ltr';x.textAlign='left';y+=4;font(19);for(const l of k.L){x.fillStyle=l.red?'#b8143a':'#3f4456';x.fillText(l.t,X+P,y+LH/2);y+=LH}
+    const by=Y0+h-P-15;if(k.more){font(18,700);x.fillStyle='#3f4456';x.fillText('Goes on on the next page',X+P,by);return}
+    font(27,800);const tw=x.measureText(k.tot).width;if(k.b.ca){x.fillStyle='#c9f558';x.fillRect(X+P-5,by-17,tw+10,34)}x.fillStyle='#171a26';x.fillText(k.tot,X+P,by);
+    if(k.met){font(20);const mw=x.measureText(k.met).width;if(k.b.cm){x.fillStyle='#a9dcff';x.fillRect(X+w-P-mw-5,by-14,mw+10,28)}x.fillStyle='#3f4456';x.textAlign='right';x.fillText(k.met,X+w-P,by);x.textAlign='left'}};
+  const D=new J.jsPDF({unit:'mm',format:'a4',compress:true}),nm=s.name||'Sange bezan',R0=rtl(nm);
+  for(const[i,pg]of pages.entries()){
+    x.setTransform(Z,0,0,Z,0,0);x.fillStyle='#fff';x.fillRect(0,0,W,H);x.textBaseline='middle';x.fillStyle='#171a26';
+    if(!i){if(im){const k=Math.min(110/im.height,300/im.width);x.drawImage(im,W-M-im.width*k,M-6,im.width*k,im.height*k)}
+      font(32,700);x.direction=R0?'rtl':'ltr';x.textAlign='left';if(R0)x.textAlign='right';x.fillText(nm,R0?M+x.measureText(nm).width:M,M+16);x.direction='ltr';x.textAlign='left';font(22);x.fillText('Year '+Y+', '+sName('shop')+', '+B.length+(B.length===1?' box':' boxes'),M,M+54);if(!hid){font(26,800);x.fillText('AED '+f(sum(B.map(b=>calc(b).total))),M,M+90)}}
+    else{font(20);x.direction='ltr';x.textAlign='left';x.fillText('Year '+Y+', '+sName('shop'),M,M+14)}
+    for(const o of pg)card1(o);
+    font(18);x.fillStyle='#5b6072';x.direction='ltr';x.textAlign='center';x.fillText('Page '+(i+1)+' of '+pages.length,W/2,H-M+6);
+    if(i)D.addPage('a4');D.addImage(c.toDataURL('image/jpeg',.88),'JPEG',0,0,210,297);if(i%4===3)await new Promise(r=>setTimeout(r));
+  }
+  c.width=c.height=0;return D.output('blob');
 }
 // ---- photos and statements: kept on this device, and in your own private folder online
 const DBN='sb.files.'+SB.uid;
@@ -1406,7 +1464,7 @@ function restore(h){
   if((s.f||'main')!==FI)return;if(s.y)Y=s.y;const b=boxes.get(s.b.id)??s.b;if((s.b.y??Y)!==Y||b.del)return;
   open(b,null);if(s.edit?.dm)dm=s.edit.dm;edit=s.edit&&arr(s.edit.k)?.[s.edit.i]!=null?s.edit:null;for(const i in s.v)if($(i))$(i).value=s.v[i];hintNet();parts();
 }
-if(!files().some(x=>x.id===FI))FI='main';pickYear();if(!SB.fresh)lockApp();route();status();sync();listen();setTimeout(()=>{slow=true;status()},12000);
+if(!files().some(x=>x.id===FI))FI='main';pickYear();if(!SB.fresh)lockApp();room();route();status();sync();listen();setTimeout(()=>{slow=true;status()},12000);
 restore();
 if(SB.off)SB.stop();
 }
