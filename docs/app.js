@@ -51,6 +51,8 @@ let Y=LS.get('sb.year',new Date().getFullYear()),FI=LS.get('sb.file','main'),pag
 let cur=null,edit=null,view='all',busy=false,online=false,slow=false,failed=false,tooBig=false;
 const wt={get rw(){return boxes.get('weights')?.rw??null},get pw(){return boxes.get('weights')?.pw??null},get qw(){return boxes.get('weights')?.qw??null}}; // kg of one empty Roll 58″, patti and Roll 44″
 const live=(y=Y)=>[...boxes.values()].filter(b=>!b.del&&!b.k&&b.y===y&&inF(b));
+// a box can have its own weights in b.ew; without one it uses the usual weight
+const ewOf=b=>b?.ew&&Object.keys(b.ew).length?b.ew:null,wv=k=>ewOf(cur)?.[k]??wt[k];
 const used=b=>b.n||b.p!=null||b.m.length||b.w.length||b.a.length||hasOff(b)||b.sm||b.sk||b.sc;
 const copy=x=>JSON.parse(JSON.stringify(x));
 
@@ -90,8 +92,8 @@ function rowDiff(o,n,d){
   const out=[],add=(l,a,b)=>{if((a||'')!==(b||''))out.push([l,a||'empty',b||'empty'])},M=x=>f(x)+' m',P=x=>x==null?'':f(x,3);
   if(isBox(d)||n.m||o.m){
     add('Name',o.n,n.n);add('Price',P(o.p),P(n.p));out.push(...partDiff(plus(o.m),plus(n.m),'Roll',M),...partDiff(sold(o.m),sold(n.m),'Sold',M));
-    if(isBox(d)){out.push(...partDiff(o.w,n.w,'Weighing',kgT),...partDiff(o.a,n.a,'Amount',x=>'AED '+f(x)),...partDiff(o.d,n.d,'Discount',M),...partDiff(o.dk,n.dk,'Discount',x=>f(x)+' kg'),...partDiff(o.da,n.da,'Discount',x=>'AED '+f(x)));
-      add('Sang metres',P(o.sm),P(n.sm));add('Sang kg',P(o.sk),P(n.sk));{const T=b=>b.sc?kinds(b.sc,b.sg)+(b.se!=null?', '+f(b.se,3)+' kg each':''):'';add('On the scale with the sang',T(o),T(n))}
+    if(isBox(d)){out.push(...partDiff(o.w,n.w,'Weighing',kgT).filter(([,x,y])=>x!==y),...partDiff(o.a,n.a,'Amount',x=>'AED '+f(x)),...partDiff(o.d,n.d,'Discount',M),...partDiff(o.dk,n.dk,'Discount',x=>f(x)+' kg'),...partDiff(o.da,n.da,'Discount',x=>'AED '+f(x)));
+      {const T=b=>['p','r','q'].filter(z=>b.ew?.[KIND[z][3]]!=null).map(z=>KIND[z][0]+' '+f(b.ew[KIND[z][3]],3)+' kg').join(', ');add('Own weight for this box',T(o),T(n))}add('Sang metres',P(o.sm),P(n.sm));add('Sang kg',P(o.sk),P(n.sk));{const T=b=>b.sc?kinds(b.sc,b.sg)+(b.se!=null?', '+f(b.se,3)+' kg each':''):'';add('On the scale with the sang',T(o),T(n))}
       add('Total','AED '+f(calc(o).total),'AED '+f(calc(n).total));if(!!o.cm!==!!n.cm)out.push([n.cm?'Ticked: metres checked':'Tick taken off: metres checked']);if(!!o.ca!==!!n.ca)out.push([n.ca?'Ticked: amount right':'Tick taken off: amount right'])}
     else{if(o.m?.length!==n.m?.length||sold(n.m).length)add('All metres',M(gm(o)),M(gm(n)));add('Total','AED '+f(gv(o)),'AED '+f(gv(n)))}
   }else{
@@ -256,8 +258,8 @@ SB.keep=()=>ui();
 SB.stop=()=>{ui();clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;SB.c.removeAllChannels();if($('dlg').open)$('dlg').close();$('toast').hidden=true}; // the app was opened in another window of this browser
 
 // ---- the things that were changed on two devices
-const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',sc:'Rolls or patti with the sang',sg:'Roll or patti',se:'Weight of one empty',rw:'Weight of a Roll 58″',pw:'Weight of a patti',qw:'Weight of a Roll 44″',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done'};
-const vText=(k,v)=>v==null||v===''||Array.isArray(v)&&!v.length?'empty':v===true?'yes':v===false?'no':hid===3&&['v','cap','profit','da','a'].includes(k)&&(typeof v==='number'||Array.isArray(v))?HID:k==='logo'?'a picture':k==='sg'&&KIND[v]?KIND[v][1]:k==='w'&&Array.isArray(v)?v.map(x=>f(net(x))).join(' + '):k==='m'&&Array.isArray(v)?runs(v):Array.isArray(v)?v.map(x=>typeof x==='object'?'…':typeof x==='number'?f(x):x).join(' + '):typeof v==='number'?f(v):String(v);
+const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',sc:'Rolls or patti with the sang',sg:'Roll or patti',se:'Weight of one empty',ew:'Own weight for this box',rw:'Weight of a Roll 58″',pw:'Weight of a patti',qw:'Weight of a Roll 44″',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done'};
+const vText=(k,v)=>v==null||v===''||Array.isArray(v)&&!v.length?'empty':v===true?'yes':v===false?'no':hid===3&&['v','cap','profit','da','a'].includes(k)&&(typeof v==='number'||Array.isArray(v))?HID:k==='logo'?'a picture':k==='sg'&&KIND[v]?KIND[v][1]:k==='ew'?['p','r','q'].filter(z=>v[KIND[z][3]]!=null).map(z=>KIND[z][0]+' '+f(v[KIND[z][3]],3)+' kg').join(', ')||'empty':k==='w'&&Array.isArray(v)?v.map(x=>f(net(x))).join(' + '):k==='m'&&Array.isArray(v)?runs(v):Array.isArray(v)?v.map(x=>typeof x==='object'?'…':typeof x==='number'?f(x):x).join(' + '):typeof v==='number'?f(v):String(v);
 const KN={set:'Shop name and logo',weights:'Weight of roll and patti',steps:'Steps',people:'Partners'};
 const docName=(id,d)=>!d?'Page':d.k?(KN[d.k]||d.n||d.name||sName(id.replace(/^.*~/,'').replace(/^\d{4}-/,'').replace(/^(share)-\d{4}$/,'$1'))||'Page')+(d.y||d.sy?' '+(d.y||d.sy):''):'Box '+(d.n||'without a name')+(d.y?' '+d.y:'');
 function clashText(c){
@@ -428,7 +430,7 @@ function open(b,focus){sameO=null;clearTimeout(up.h);flushLive(b.id);cur=b;edit=
 function clearFields(){$('sgm').hidden=true;$('sgb').setAttribute('aria-expanded',false);for(const k in F){F[k].forEach(i=>$(i).value='');$('e'+k).textContent=''}$('perr').textContent='';$('wx').placeholder=''}
 function put(i,v){if(document.activeElement!==$(i))$(i).value=v??''}
 function fill(){
-  put('n',cur.n);put('p',cur.p);put('sm',cur.sm);put('sk',cur.sk);put('rw',wt.rw);put('pwt',wt.pw);put('qwt',wt.qw);put('sc',cur.sc);
+  put('n',cur.n);put('p',cur.p);put('sm',cur.sm);put('sk',cur.sk);put('rw',wv('rw'));put('pwt',wv('pw'));put('qwt',wv('qw'));put('sc',cur.sc);
   document.querySelectorAll('#tabs [data-t]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.t===cur.tab));
   $('pm').hidden=cur.tab!=='m';$('pw').hidden=cur.tab!=='w';$('pa').hidden=cur.tab!=='a';
   $('p').closest('label').hidden=cur.tab==='a'; // the amount is already the total. A price typed before stays in the box.
@@ -498,6 +500,7 @@ function cntUp(){
   if(mv){hintNet();ui()}
 }
 function sangUp(){
+  const own=ownW();for(const e of $('wtabs').children)e.setAttribute('aria-pressed',(e.dataset.wm==='box')===own);$('wsum').textContent=own?'Weight of one empty roll or patti, only this box':'Weight of one empty roll or patti';$('wnote').textContent=own?'Only for this box: its sang and all its weights use this. Other boxes stay the same.':'The usual weight, for the sang of this box and the next ones you add in any box. What you added before stays the same.';
   const b=cur,k=kindOf(b),K=KIND[k],D=$('wts'),on=!!b.sc;$('sgt').textContent=K[0];$('sc').setAttribute('aria-label',K[2]+' on the scale with the sang');
   D.hidden=!on&&!document.querySelector('.ro:not([hidden])');if(on&&b.se==null)D.open=true;
   $('sn2').hidden=!on;$('sn2').classList.toggle('err',on&&(b.se==null||b.sk>0&&!sangKg(b)));
@@ -505,7 +508,7 @@ function sangUp(){
 }
 function changed(tick){if(!tick)cur.cm=cur.ca=false;save(cur);parts();patch(cur)}
 function readW(){
-  const v=i=>$(i).value.trim()===''?0:num($(i).value),k=v('wk'),r=v('wr'),p=v('wp'),q=v('wq'),o=edit?.k==='w'?cur.w[edit.i]:null,rw=o?.rw??wt.rw,pw=o?.pw??wt.pw,qw=o?.qw??wt.qw,x=$('wx').value.trim()===''?null:num($('wx').value);
+  const v=i=>$(i).value.trim()===''?0:num($(i).value),k=v('wk'),r=v('wr'),p=v('wp'),q=v('wq'),o=edit?.k==='w'?cur.w[edit.i]:null,E=ewOf(cur),rw=E?.rw??o?.rw??wt.rw,pw=E?.pw??o?.pw??wt.pw,qw=E?.qw??o?.qw??wt.qw,x=$('wx').value.trim()===''?null:num($('wx').value);
   return{k,r,p,rw,pw,...(q?{q,qw}:{}),x};
 }
 function add(k,quiet){ // returns false when what is typed cannot be used
@@ -558,10 +561,24 @@ for(const[i,k]of[['p','p'],['sm','sm'],['sk','sk']])$(i).oninput=()=>{
   if(s===''){cur[k]=null;E.textContent=''}else if(v===v&&(v>0||k==='p')){cur[k]=v;E.textContent=''}else{E.textContent='Use a number, like 12 or 8.5.';return}
   changed();
 };
-for(const[i,k]of[['rw','rw'],['pwt','pw'],['qwt','qw']])$(i).oninput=()=>{const v=num($(i).value);if(v>=0){save({id:'weights',k:'weights',t:0,...boxes.get('weights'),[k]:v});hintNet();if(cur.sc&&KIND[cur.sg]?.[3]===k){cur.se=v;changed()}}};
-const sangSet=(n,k)=>{cur.sc=n;cur.sg=n?k:null;cur.se=n?wt[KIND[k][3]]:null;changed()};
+// "Only this box": the weight goes to this box alone, with its sang and everything already weighed in it. "All boxes": the usual weight, for the next ones.
+let ewOn=null;const ownW=()=>!!ewOf(cur)||ewOn===cur?.id,WK=[['rw','rw','r'],['pwt','pw','p'],['qwt','qw','q']];
+function useW(k,z,v){if(cur.sc&&cur.sg===z)cur.se=v;for(const w of cur.w)if(w[z]>0)w[k]=v}
+for(const[i,k,z]of WK)$(i).oninput=()=>{
+  const v=num($(i).value);if(!(v>=0))return;
+  if(ownW()){cur.ew={...cur.ew,[k]:v};useW(k,z,v);hintNet();return changed()}
+  save({id:'weights',k:'weights',t:0,...boxes.get('weights'),[k]:v});hintNet();if(cur.sc&&cur.sg===z){cur.se=v;changed()}
+};
+$('wtabs').onclick=e=>{
+  const m=e.target.closest('[data-wm]')?.dataset.wm,b=cur;if(!m||(m==='box')===ownW())return;
+  if(m==='box'){ewOn=b.id;parts();const i={r:'rw',p:'pwt',q:'qwt'}[kindOf(b)];$(i).focus();$(i).select();return}
+  ewOn=null;if(!ewOf(b))return parts();
+  const old=JSON.parse(JSON.stringify({w:b.w,se:b.se??null,ew:b.ew,cm:b.cm,ca:b.ca})),E=b.ew;b.ew=null;for(const[,k,z]of WK)if(E[k]!=null&&wt[k]!=null)useW(k,z,wt[k]);changed();fill();hintNet();
+  toast('This box has the usual weight again',()=>{Object.assign(b,old);save(b);if(cur===b){fill();hintNet()}draw()});
+};
+const sangSet=(n,k)=>{cur.sc=n;cur.sg=n?k:null;cur.se=n?wv(KIND[k][3]):null;changed()};
 $('sc').oninput=()=>{const s=$('sc').value.trim(),v=num(s);$('ew').textContent='';if(!s||v===0)return sangSet(null);if(!(v>0))return $('ew').textContent='Use a number, like 2 or 3.';cur.sc&&cur.se!=null?(cur.sc=v,changed()):sangSet(v,kindOf(cur))};
-const sgMenu=on=>{$('sgm').hidden=!on;$('sgb').setAttribute('aria-expanded',on);if(on)$('sgm').innerHTML=['p','r','q'].map(k=>{const w=wt[KIND[k][3]];return`<button type="button" data-sg="${k}" aria-pressed="${k===kindOf(cur)}"><span>${KIND[k][0]}</span><small>${w==null?'no weight yet':f(w,3)+' kg'}</small></button>`}).join('')};
+const sgMenu=on=>{$('sgm').hidden=!on;$('sgb').setAttribute('aria-expanded',on);if(on)$('sgm').innerHTML=['p','r','q'].map(k=>{const w=wv(KIND[k][3]);return`<button type="button" data-sg="${k}" aria-pressed="${k===kindOf(cur)}"><span>${KIND[k][0]}</span><small>${w==null?'no weight yet':f(w,3)+' kg'}</small></button>`}).join('')};
 $('sgb').onclick=()=>sgMenu($('sgm').hidden);
 $('sgm').onclick=e=>{const k=e.target.closest('[data-sg]')?.dataset.sg;if(!k)return;LS.set('sb.sg',k);sgMenu(false);cur.sc?sangSet(cur.sc,k):parts();$('sc').focus();$('sc').select()};
 document.addEventListener('pointerdown',e=>{if(!$('sgm').hidden&&!e.target.closest('.sgc'))sgMenu(false)});

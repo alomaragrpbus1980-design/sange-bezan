@@ -1,5 +1,5 @@
 // Keeps the app itself on the device, so it opens without internet. Shop data is never stored here.
-const V = 'sange-bezan-bdbf82498f';
+const V = 'sange-bezan-4402ae8445';
 const FILES = ['./', 'index.html', 'app.css', 'theme.js', 'splash.js', 'config.js', 'boot.js', 'app.js', 'font.woff2', 'icon.svg', 'icon-192.png', 'manifest.webmanifest', 'vendor/supabase.js', 'vendor/xlsx.js', 'vendor/exceljs.js', 'vendor/jspdf.js', 'vendor/pdf.js', 'vendor/pdf.worker.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => Promise.all(FILES.map(async f => { // the version in the address, so no old copy on the way is taken
   const r = await fetch(f + '?v=' + V, { cache: 'reload' }); if (!r.ok) throw new Error(f); await c.put(f, r);
