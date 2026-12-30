@@ -692,7 +692,7 @@ const decT=()=>{const d=decor(),p=upTo(d.rows),o=upTo(d.offs);return{p,o,l:r2(p-
 const isAuto=s=>!!s?.startsWith('decor:');
 function srcT(k){
   if(k==='fabric')return r2(shopT()+godT());
-  if(k==='decor:paid')return decT().p;if(k==='decor:off')return decT().o;
+  if(k==='decor:paid')return decT().p;if(k==='decor:off')return decT().o;if(k==='decor:last')return r2(decT().p-upTo(decor().offs,Y-1));if(k==='decor:now')return decT().now;
   if(k==='rent')return rentT();if(k==='left')return leftR().l;if(k==='staffT')return staffR().t;if(k==='staffS')return staffR().v;
   if(k==='assets')return vsum(get('assets',{k:'assets',y:undefined}));
   if(k.startsWith('c-')){const d=boxes.get(k.slice(2));return d?vsum(d):0}
@@ -995,9 +995,10 @@ function finH(){
   return`<div class="scroll"><section class="hero"><h1><bdi>${esc(sName('final'))}</bdi> ${Y}</h1><p>AED</p><div class="res" data-t="r">${mo(T.r)}</div><div class="two"><p>What we have<b data-t="have">${mo(T.h)}</b></p><p>What we owe<b data-t="owe">${mo(T.o)}</b></p></div><div class="ratio" aria-hidden="true">${ratio(T)}</div></section>
   <div class="pad acts"><button class="pri" data-a="calc" aria-expanded="${calcO}">${calcO?'Hide the calculation':'Show the calculation'}</button><button class="sec" data-go="share">Share the profit</button><button class="sec" data-exp="final">Download</button></div>
   ${resLeft().length?`<p class="note tip rl">Not in the result yet: ${resLeft().join(', ')}. ${calcO?'Press Use it on each line.':'Press Show the calculation, then Use it on each line.'}</p>`:''}
+  ${decTyped(d).map(r=>`<p class="note tip rl">Decor is already in the calculation by itself. You also typed it in the line <bdi>${esc(r.a)}</bdi>, so it may count twice.</p>`).join('')}
   ${calcO?`<section class="dq"><h2><bdi>${esc(sName('decor'))}</bdi></h2><div class="add"><label>Take off this year (${Y})<input id="doff" inputmode="decimal" autocomplete="off" value="${D.now?f(D.now):''}"></label><div class="left">Left<b id="dleft">${lo(D.l)}</b></div></div><p class="err" id="derr2"></p></section>${part('have','What we have',T.h,'')}${part('owe','What we owe',T.o,'owe')}<div class="end">What we have minus what we owe<strong data-t="r">${mo(T.r)}</strong></div>`:''}</div>`;
 }
-function srcH(r){if(isAuto(r.s))return'Changes by itself with the '+esc(sName('decor'))+' page';const t=srcT(r.s);return r.v!=null&&r2(r.v)===t?'Same as the total in the app':`Total in the app: ${lo(t)} <button data-a="fuse">Use it</button>`}
+function srcH(r){if(r.s==='decor:last'){const b=r2(sum((decor().rows||[]).filter(z=>z.y===Y).map(z=>z.v||0)));return`Left from ${Y-1}: ${lo(r2(srcT(r.s)-b))}${b?`, new decor in ${Y}: ${lo(b)}`:''}. It changes by itself with the ${esc(sName('decor'))} page`}if(isAuto(r.s))return'Changes by itself with the '+esc(sName('decor'))+' page';const t=srcT(r.s);return r.v!=null&&r2(r.v)===t?'Same as the total in the app':`Total in the app: ${lo(t)} <button data-a="fuse">Use it</button>`}
 const ratio=T=>{if(hid&1)return'';const m=Math.max(T.h,T.o,1);return`<span><i style="width:${Math.max(0,T.h/m*100)}%"></i></span><span class="o"><i style="width:${Math.max(0,T.o/m*100)}%"></i></span>`};
 function finTot(d){const T=fT(d),v={have:T.h,owe:T.o,r:T.r};$('pg').querySelector('.ratio').innerHTML=ratio(T);$('pg').querySelectorAll('[data-t]').forEach(e=>e.textContent=mo(v[e.dataset.t]));$('pg').querySelectorAll('[data-auto]').forEach(e=>e.textContent=lo(srcT(e.dataset.auto)))}
 // what is taken off this year; the lines on the result follow by themselves
@@ -1005,7 +1006,12 @@ function setOff(v){
   const d=decor(),D=decT(),others=r2(D.now-(d.offs.find(r=>r.i==='y'+Y)?.v||0)),room=r2(D.l+D.now-others);if(v>room)return'Only '+lo(room)+' is left in decor.';
   d.offs=d.offs.filter(r=>r.i!=='y'+Y);if(v-others>0)d.offs.push({i:'y'+Y,y:Y,v:r2(v-others)});save(d);decLines();return'';
 }
-function decLines(){const F=final(),D=decT();let ch=false;for(const[k,s,a,v]of[['have','decor:paid','Decor paid',D.p],['owe','decor:off','Decor taken off',D.o]])if(v&&!F[k].some(r=>r.s===s)){F[k].push({i:rid(),a,s,v:null});ch=true}if(ch)save(F);return ch}
+// Two ways to show decor on the result, never both: all years together, or last year's decor with only what is taken off this year. Both leave the same.
+const DEC2=[['have','decor:last','Decor of last year'],['owe','decor:now','Decor taken off']],DEC1=[['have','decor:paid','Decor paid'],['owe','decor:off','Decor taken off']];
+const decNew=F=>DEC2.some(([k,s])=>F[k].some(r=>r.s===s));
+function decWay(W){const d=final();undoable(d,'Decor lines changed',()=>{for(const[k,s,a]of W){const at=d[k].findIndex(r=>isAuto(r.s)),L=d[k].filter(r=>!isAuto(r.s));L.splice(at<0?L.length:at,0,{i:rid(),a,s,v:null});d[k]=L}})}
+const decTyped=F=>F.have.concat(F.owe).some(r=>isAuto(r.s))?F.have.concat(F.owe).filter(r=>!r.s&&r.v&&/decor|دکور/i.test(r.a)):[];
+function decLines(){const F=final(),D=decT();let ch=false;for(const[k,s,a,v]of decNew(F)?DEC2.map(x=>[...x,1]):[['have','decor:paid','Decor paid',D.p],['owe','decor:off','Decor taken off',D.o]])if(v&&!F[k].some(r=>r.s===s)){F[k].push({i:rid(),a,s,v:null});ch=true}if(ch)save(F);return ch}
 function decH(){
   const d=decor(),DY=yrP('decor')?Y:years()[0]||new Date().getFullYear(),D=(()=>{const p=upTo(d.rows,DY),o=upTo(d.offs,DY);return{p,o,l:r2(p-o)}})(),tb=(k,a,t,none)=>`<section class="dc"><h2>${t}</h2>${a.length?`<table><tbody>${[...a].sort((x,y)=>x.y-y.y).map(r=>`<tr><td><bdi>${esc(r.a||(k==='offs'?'Taken off':'Paid'))}</bdi></td><td>${r.y}</td><td>${k==='offs'?'− ':''}${lo(r.v)}</td><td><button class="x" data-a="dcdel" data-k="${k}" data-i="${esc(r.i)}" aria-label="Remove">×</button></td></tr>`).join('')}</tbody></table>`:`<p class="note">${none}</p>`}<form class="form dcf" data-k="${k}"><label>${k==='offs'?'Note':'What for'}<input id="d_a_${k}" data-keep dir="auto" autocomplete="off"></label>${yearSel('d_y_'+k,DY)}<label>Amount<input id="d_v_${k}" data-keep inputmode="decimal" autocomplete="off"></label><button class="pri">${k==='offs'?'Take off':'Add'}</button><p class="err" id="d_e_${k}"></p></form></section>`;
   return head(sName('decor'),null)+`<div class="scroll"><div class="bal"><p>Paid<b>${mo(D.p)}</b></p><i aria-hidden="true">−</i><p>Taken off<b>${mo(D.o)}</b></p><i aria-hidden="true">=</i><p>Left in ${DY}<b>${mo(D.l)}</b></p></div>${tb('rows',d.rows,'What we paid','Write what the shop paid for decor, for example 100,000.')}${tb('offs',d.offs||[],'What we took off each year','Nothing taken off yet. You can also do it on the Result page.')}</div>`;
@@ -1285,10 +1291,12 @@ $('app').addEventListener('click',e=>{
   if(a==='gcan'){ed2=null;pend=[];slots(0);render.p='';render()}
   if(a==='grem'){const d=gcur();undoable(d,'Removed',()=>{d.rows=d.rows.filter(z=>z.i!==ed2);ed2=null;pend=[];render.p=''})}
   if(a==='gimp'){$('file').accept='.xlsx,.xls,.csv,.pdf';$('file').onchange=()=>importX($('file').files[0]);$('file').value='';$('file').click()}
-  if(a==='fadd'){const k=A.dataset.k,src=[['','I write the amount myself'],['fabric','Shop fabric and godams'],...(shown().some(r=>r.i==='staff')?[['staffT','Taken by employees from their salary'],['staffS','Salaries of employees']]:[]),...shown().filter(r=>!['shop','godams','staff','decor'].includes(r.i)).map(r=>[r.i.startsWith('x-')?'c-'+r.i.slice(2):r.i,sName(r.i)])];
-    ask('Add a line','Name of the line','',v=>{const s=$('dsrc').value||null;v=v||(s?src.find(z=>z[0]===s)[1]:'');if(!v)return'Type a name.';const d=final();d[k].push({i:rid(),a:v,s,v:s?srcT(s):null});save(d);render()},'Add');
-    $('dv').closest('label').insertAdjacentHTML('afterend',`<label>Show the total of a page beside it<select id="dsrc">${src.map(z=>`<option value="${esc(z[0])}">${esc(z[1])}</option>`).join('')}</select></label>`)}
-  if(a==='fdel'||a==='fuse'){const el=g('.fin'),d=final(),k=el.dataset.l,l=d[k].find(z=>z.i===el.dataset.i);if(a==='fuse'){l.v=srcT(l.s);save(d);render()}else undoable(d,'Line removed',()=>{d[k]=d[k].filter(z=>z!==l)})}
+  if(a==='fadd'){const k=A.dataset.k,src=[['','I write the amount myself'],['fabric','Shop fabric and godams'],...(shown().some(r=>r.i==='staff')?[['staffT','Taken by employees from their salary'],['staffS','Salaries of employees']]:[]),...shown().filter(r=>!['shop','godams','staff','decor'].includes(r.i)).map(r=>[r.i.startsWith('x-')?'c-'+r.i.slice(2):r.i,sName(r.i)])],F=final(),two=decNew(F),W=two?DEC1:DEC2;
+    src.push(['decor','Decor: '+(two?'all years together':'last year, and taken off this year')]);
+    ask('Add a line','Name of the line','',v=>{const s=$('dsrc').value||null;if(s==='decor')return void decWay(W);v=v||(s?src.find(z=>z[0]===s)[1]:'');if(!v)return'Type a name.';const d=final();d[k].push({i:rid(),a:v,s,v:s?srcT(s):null});save(d);render()},'Add');
+    $('dv').closest('label').insertAdjacentHTML('afterend',`<label>Show the total of a page beside it<select id="dsrc">${src.map(z=>`<option value="${esc(z[0])}">${esc(z[1])}</option>`).join('')}</select></label><p class="note" id="dsn"></p>`);
+    $('dsrc').onchange=()=>{const t=W.map(x=>lo(srcT(x[1])));$('dsn').textContent=$('dsrc').value==='decor'?`This adds two lines: ${W[0][2]}, ${t[0]}, in What we have, and ${W[1][2]}, ${t[1]}, in What we owe. They take the place of the decor lines you have now. What is left, ${lo(decT().l)}, shows on the Decor page.`:''}}
+  if(a==='fdel'||a==='fuse'){const el=g('.fin'),d=final(),k=el.dataset.l,l=d[k].find(z=>z.i===el.dataset.i);if(a==='fuse'){l.v=srcT(l.s);save(d);render()}else if(DEC2.some(x=>x[1]===l.s))undoable(d,'Both decor lines removed',()=>{for(const q of['have','owe'])d[q]=d[q].filter(z=>!DEC2.some(x=>x[1]===z.s))});else undoable(d,'Line removed',()=>{d[k]=d[k].filter(z=>z!==l)})}
 });
 $('app').addEventListener('input',e=>{const i=e.target.dataset.cn,v=e.target.value.trim();if(!i||!v)return;const d=list('count'),r=d.rows.find(q=>q.i===i);if(r&&r.a!==v){r.a=v;save(d)}});
 $('app').addEventListener('submit',e=>{
@@ -1335,7 +1343,7 @@ $('pg').addEventListener('input',e=>{
   if(t.id==='gq'){gq=t.value.trim();render()}
   if(t.dataset.cn&&!t.value.trim())t.value=list('count').rows.find(q=>q.i===t.dataset.cn)?.a||'';
   if(t.dataset.en){const d=stepD(),z=d.rows.find(q=>q.i===t.dataset.en),v=t.value.trim();z.n=!v||v===STEP[z.i]?.[0]?null:v;save(d)}
-  if(t.id==='doff'){const q=clean(t.value),v=q===''?0:num(q);$('derr2').textContent=v>=0?setOff(v):'Use a number, like 20,000.';const D=decT();$('dleft').textContent=lo(D.l);finTot(final());if(!$('pg').querySelector('[data-auto="decor:off"]')&&D.o)render()}
+  if(t.id==='doff'){const q=clean(t.value),v=q===''?0:num(q);$('derr2').textContent=v>=0?setOff(v):'Use a number, like 20,000.';const D=decT();$('dleft').textContent=lo(D.l);finTot(final());if(!$('pg').querySelector('[data-auto="decor:off"],[data-auto="decor:now"]')&&D.o)render()}
   if(t.id==='sname'){const s=setD();s.name=t.value.trim();save(s)}
   if(el){const d=final(),l=d[el.dataset.l].find(z=>z.i===el.dataset.i);if(t.className==='a')l.a=t.value;else{const s=clean(t.value),v=s===''?null:s[0]==='-'?-num(s.slice(1)):num(s);t.setAttribute('aria-invalid',v!==v);t.style.borderColor=v!==v?'var(--red)':'';if(v!==v)return;l.v=v}save(d);finTot(d);const s=el.querySelector('.src');if(s)s.innerHTML=srcH(l)}
 });
