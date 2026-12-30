@@ -3,8 +3,10 @@
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const r2=x=>Math.round((x+Number.EPSILON)*100)/100;
 const f=(x,d=2)=>x.toLocaleString('en-US',{maximumFractionDigits:d});
-// the totals on top go through mo(), so the eye button can hide them. All other amounts, and the files, always show.
-let hid=false;const mo=x=>hid?'••••':f(x);
+// What the eye button hides, only on the screen: 0 nothing, 1 the main amounts on top, 2 the amount of every box, 3 every amount.
+// mo() writes a main amount, bo() the amount of a box or godam fabric, lo() any other amount. List PDF, Excel and backup always hold the real numbers.
+let hid=0;const HID='••••',mo=x=>hid&1?HID:f(x),bo=x=>hid&2?HID:f(x),lo=x=>hid===3?HID:f(x);
+const hm=t=>hid===3||hid===2&&['shop','godams','fabric','discounts'].includes(page)?String(t).replace(/(AED |amount )[−-]?[\d.,]*\d( \+ [−-]?[\d.,]*\d)*/g,'$1'+HID):t;
 const sum=a=>a.reduce((s,x)=>s+x,0);
 
 // ---- reading numbers: 8.5, 8,5, 1,148, and Persian or Arabic digits
@@ -255,7 +257,7 @@ SB.stop=()=>{ui();clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=tru
 
 // ---- the things that were changed on two devices
 const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',sc:'Rolls or patti with the sang',sg:'Roll or patti',se:'Weight of one empty',rw:'Weight of a roll',pw:'Weight of a patti',qw:'Weight of a 44-inch roll',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done'};
-const vText=(k,v)=>v==null||v===''||Array.isArray(v)&&!v.length?'empty':v===true?'yes':v===false?'no':k==='logo'?'a picture':k==='sg'&&KIND[v]?KIND[v][1]:k==='w'&&Array.isArray(v)?v.map(x=>f(net(x))).join(' + '):k==='m'&&Array.isArray(v)?runs(v):Array.isArray(v)?v.map(x=>typeof x==='object'?'…':typeof x==='number'?f(x):x).join(' + '):typeof v==='number'?f(v):String(v);
+const vText=(k,v)=>v==null||v===''||Array.isArray(v)&&!v.length?'empty':v===true?'yes':v===false?'no':hid===3&&['v','cap','profit','da','a'].includes(k)&&(typeof v==='number'||Array.isArray(v))?HID:k==='logo'?'a picture':k==='sg'&&KIND[v]?KIND[v][1]:k==='w'&&Array.isArray(v)?v.map(x=>f(net(x))).join(' + '):k==='m'&&Array.isArray(v)?runs(v):Array.isArray(v)?v.map(x=>typeof x==='object'?'…':typeof x==='number'?f(x):x).join(' + '):typeof v==='number'?f(v):String(v);
 const KN={set:'Shop name and logo',weights:'Weight of roll and patti',steps:'Steps',people:'Partners'};
 const docName=(id,d)=>!d?'Page':d.k?(KN[d.k]||d.n||d.name||sName(id.replace(/^.*~/,'').replace(/^\d{4}-/,'').replace(/^(share)-\d{4}$/,'$1'))||'Page')+(d.y||d.sy?' '+(d.y||d.sy):''):'Box '+(d.n||'without a name')+(d.y?' '+d.y:'');
 function clashText(c){
@@ -386,8 +388,8 @@ const onlyA=b=>!b.m.length&&!b.w.length&&(b.a.length>0||b.tab==='a');
 const noPrice=b=>!b.p&&!onlyA(b),priceT=b=>onlyA(b)?'Amount':b.p!=null?f(b.p,3):'No price';
 const counts=all=>{const todo=all.filter(b=>!b.ca).length,np=all.filter(noPrice).length;$('cnt').textContent=all.length+(all.length===1?' box':' boxes')+(todo?', '+todo+' not checked':'');$('vnp').textContent='No price'+(np?' ('+np+')':'')};
 function card(b){
-  const c=calc(b),q=b.m.length||b.w.length,parts=[...plus(b.m).map(x=>f(x)),...(b.w.length?[f(sum(b.w.map(net)))+' kg']:[])],gone=sold(b.m),off=[...b.d.map(x=>f(x)+' m'),...(b.dk||[]).map(x=>f(x)+' kg'),...(b.da||[]).map(x=>'AED '+f(x))];
-  return`<button class="box${cur?.id===b.id?' on':''}" data-id="${esc(b.id)}"><span class="bt"><b dir="auto">${esc(b.n)||'No name'}</b><span class="pr">${priceT(b)}</span></span><span class="ms">${parts.join(' + ')}${gone.length?' − '+gone.map(x=>f(x)).join(' − ')+' sold':''}</span>${off.length?`<span class="off">− ${off.join(' − ')}</span>`:''}<span class="bb"><strong class="${b.ca?'ha':''}">${f(c.total)}</strong>${q?`<span class="mt${b.cm?' hm':''}">${f(c.met)} m</span>`:''}</span></button>`;
+  const c=calc(b),q=b.m.length||b.w.length,parts=[...plus(b.m).map(x=>f(x)),...(b.w.length?[f(sum(b.w.map(net)))+' kg']:[])],gone=sold(b.m),off=[...b.d.map(x=>f(x)+' m'),...(b.dk||[]).map(x=>f(x)+' kg'),...(b.da||[]).map(x=>'AED '+bo(x))];
+  return`<button class="box${cur?.id===b.id?' on':''}" data-id="${esc(b.id)}"><span class="bt"><b dir="auto">${esc(b.n)||'No name'}</b><span class="pr">${priceT(b)}</span></span><span class="ms">${parts.join(' + ')}${gone.length?' − '+gone.map(x=>f(x)).join(' − ')+' sold':''}</span>${off.length?`<span class="off">− ${off.join(' − ')}</span>`:''}<span class="bb"><strong class="${b.ca?'ha':''}">${bo(c.total)}</strong>${q?`<span class="mt${b.cm?' hm':''}">${f(c.met)} m</span>`:''}</span></button>`;
 }
 function found(){
   const q=$('q').value.trim(),v=num(q),ql=clean(q).toLowerCase(),qn=q.toLowerCase();let a=live();
@@ -434,19 +436,19 @@ function fill(){
 }
 function parts(){
   const b=cur,c=calc(b),chip=(k,a,t)=>a.map((x,i)=>`<button data-k="${k}" data-i="${i}" class="${edit?.k===k&&edit.i===i?'ed1':''}">${t(x)}</button>`).join('');
-  $('cm').innerHTML=chip('m',b.m,x=>x<0?`− ${f(-x)} sold`:f(x));$('ca').innerHTML=chip('a',b.a,x=>f(x));if(dm==='dk'&&!b.w.length)dm='d';
-  $('cd').innerHTML=[['d',' m'],['dk',' kg'],['da',' AED']].map(([D,u])=>(b[D]||[]).map((x,i)=>`<button data-k="d" data-dm="${D}" data-i="${i}" class="${edit?.k==='d'&&dm===D&&edit.i===i?'ed1':''}">− ${f(x)}${u}</button>`).join('')).join('');
+  $('cm').innerHTML=chip('m',b.m,x=>x<0?`− ${f(-x)} sold`:f(x));$('ca').innerHTML=chip('a',b.a,x=>bo(x));if(dm==='dk'&&!b.w.length)dm='d';
+  $('cd').innerHTML=[['d',' m'],['dk',' kg'],['da',' AED']].map(([D,u])=>(b[D]||[]).map((x,i)=>`<button data-k="d" data-dm="${D}" data-i="${i}" class="${edit?.k==='d'&&dm===D&&edit.i===i?'ed1':''}">− ${D==='da'?bo(x):f(x)}${u}</button>`).join('')).join('');
   document.querySelectorAll('[data-dm2]').forEach(e=>{e.setAttribute('aria-pressed',e.dataset.dm2===dm);e.hidden=e.dataset.dm2==='dk'&&!b.w.length});
   const rOn=useR||edit?.k==='w'&&(b.w[edit.i]?.r||b.w[edit.i]?.p||b.w[edit.i]?.q||b.w[edit.i]?.x!=null);$('ur').checked=useR;document.querySelectorAll('.ro').forEach(e=>e.hidden=!rOn);$('pw').classList.toggle('slim',!rOn);sangUp();
   $('cw').innerHTML=chip('w',b.w,w=>`<span>${f(w.k)} kg${onIt(w)}</span><strong>${f(net(w))} kg</strong>`);
   $('wn').textContent=b.w.length?(c.wm?`${c.dk?f(c.kg+c.dk)+' − '+f(c.dk)+' = ':''}${f(c.kg)} kg ÷ ${f(sangKg(b),3)} × ${f(b.sm)} = ${f(c.wm)} metres`:`${f(c.kg)} kg. ${b.sm>0&&b.sk>0?'The sang needs the weight of one empty '+KIND[b.sg]?.[1]+'.':'Type the sang to get the metres.'}`):'Sang is the sample roll: how many metres, and how many kg it weighs.';
-  const S1=sum(sold(b.m));$('calc').innerHTML=(b.m.length||b.w.length||b.d.length?`<span class="${b.cm?'hm':''}">${c.off||S1?f(c.gross+S1)+(S1?' − '+f(S1)+' sold':'')+(c.off?' − '+f(c.off):'')+' = ':''}${f(c.met)} m</span><span>× ${f(b.p||0,3)}${b.a.length?' + '+f(c.amt):''}${c.da?' − '+f(c.da):''} =</span>`:c.da?`<span>${f(c.amt)} − ${f(c.da)} =</span>`:'')+`<strong class="${b.ca?'ha':''}">${f(c.total)}</strong>`;
+  const S1=sum(sold(b.m));$('calc').innerHTML=(b.m.length||b.w.length||b.d.length?`<span class="${b.cm?'hm':''}">${c.off||S1?f(c.gross+S1)+(S1?' − '+f(S1)+' sold':'')+(c.off?' − '+f(c.off):'')+' = ':''}${f(c.met)} m</span><span>× ${f(b.p||0,3)}${b.a.length?' + '+bo(c.amt):''}${c.da?' − '+bo(c.da):''} =</span>`:c.da?`<span>${bo(c.amt)} − ${bo(c.da)} =</span>`:'')+`<strong class="${b.ca?'ha':''}">${bo(c.total)}</strong>`;
   const ro=plus(b.m).length+sum(b.w.map(w=>w.r+(w.q||0)));$('calc').innerHTML+=ro>1?`<small>${f(ro)} rolls</small>`:'';
   $('ed').textContent=c.met<0||c.kg<0||c.total<0?c.gross<0?'More metres are sold than what is in this box. Check the minus numbers.':'The discount is more than what is in this box.':'';
   $('tm').setAttribute('aria-pressed',b.cm);$('ta').setAttribute('aria-pressed',b.ca);
   for(const k in F){const on=edit?.k===k;document.querySelector(`[data-rem="${k}"]`).hidden=!on;document.querySelector(`[data-add="${k}"]`).textContent=on?'Save':k==='d'?'Take off':'Add'}
   longList('cm',b.m.length,plus(b.m).length+(plus(b.m).length===1?' roll, ':' rolls, ')+f(sum(b.m))+' m',8);
-  longList('cw',b.w.length,b.w.length+' weighings, '+f(sum(b.w.map(net)))+' kg',3);longList('ca',b.a.length,b.a.length+' amounts, AED '+f(sum(b.a)),6);longList('cd',$('cd').children.length,$('cd').children.length+' discounts',6);
+  longList('cw',b.w.length,b.w.length+' weighings, '+f(sum(b.w.map(net)))+' kg',3);longList('ca',b.a.length,b.a.length+' amounts, AED '+bo(sum(b.a)),6);longList('cd',$('cd').children.length,$('cd').children.length+' discounts',6);
   other();same();
 }
 // many numbers in one box: the list stays small and scrolls inside itself with the newest in sight, so the input never moves away
@@ -476,7 +478,7 @@ function room(){
 (window.visualViewport||window).addEventListener('resize',()=>{room();if(cur)sight()});
 // what this box has under the other two buttons, so nothing seems gone
 function other(){
-  const b=cur,L=[['m',b.m.length&&'Metres: '+runs(b.m)],['w',b.w.length&&'Kg: '+b.w.map(w=>f(net(w))).join(' + ')],['a',b.a.length&&'Whole amount: '+b.a.map(x=>f(x)).join(' + ')]].filter(([k,t])=>t&&k!==b.tab);
+  const b=cur,L=[['m',b.m.length&&'Metres: '+runs(b.m)],['w',b.w.length&&'Kg: '+b.w.map(w=>f(net(w))).join(' + ')],['a',b.a.length&&'Whole amount: '+b.a.map(x=>bo(x)).join(' + ')]].filter(([k,t])=>t&&k!==b.tab);
   $('oth').hidden=!L.length;$('oth').innerHTML=L.map(([k,t])=>`<button data-t="${k}"><small>Also in this box</small><span>${t}</span></button>`).join('');
 }
 let sameO=null; // the box whose list of same prices is open
@@ -686,12 +688,19 @@ let ed2=null,pend=[],god=null,gq='',half={},calcO=false,cg='m',cOrd=false;
 const TOP=['home','steps','edit','profile'],TABS=['count','shop','fabric','discounts'];
 const parent=p=>p==='home'?null:p==='steps'||p==='profile'?'home':p.startsWith('h-')?'history':isPt(p)?'people':isP(p)?'profile':'steps';
 const pName=p=>p==='home'?'Sange bezan':p==='steps'?'Year '+Y:sName(p);
-const eyes=()=>{$('app').classList.toggle('hid',hid);for(const b of document.querySelectorAll('[data-a=eye]')){const t=hid?'Show total':'Hide total';b.title=t;b.setAttribute('aria-label',t);const s=b.querySelector('span');if(s)s.textContent=t}};
-hid=LS.get('sb.hid',false)===true;eyes();$('app').classList.toggle('noside',LS.get('sb.side',false)===true);
+const eyes=()=>{const A=$('app').classList;A.toggle('hid',hid>0);A.toggle('hid1',!!(hid&1));A.toggle('hid2',!!(hid&2));A.toggle('hid3',hid===3);for(const b of document.querySelectorAll('[data-a=eye]')){const t=hid?'Hidden':'Hide';b.title='Hide amounts';b.setAttribute('aria-label','Hide amounts. Now: '+EYE[hid][0]);const s=b.querySelector('span');if(s)s.textContent=t}};
+const EYE=[['Show everything','All amounts can be seen'],['Hide the main amount','Only the big total on top'],['Hide the box amounts','Every box and godam fabric'],['Hide every amount','Totals, boxes, cash, customers and all other pages']];
+function eyeAsk(){
+  const d=$('dlg'),dots=n=>`<i class="ev" aria-hidden="true"><b${n&1?' class="nx"':''}></b><s${n&2?' class="nx"':''}></s><s${n&2?' class="nx"':''}></s></i>`;
+  d.innerHTML=`<h2>What to hide</h2><div class="eyl">${EYE.map(([t,n],i)=>`<button type="button" data-ey="${i}" aria-pressed="${hid===i}">${dots(i)}<span>${t}<small>${n}</small></span></button>`).join('')}</div><p class="note">Metres and prices still show.</p><div class="acts"><button id="dno">Cancel</button></div>`;
+  $('dno').onclick=()=>d.close();d.querySelector('.eyl').onclick=e=>{const b=e.target.closest('[data-ey]');if(!b)return;hid=+b.dataset.ey;LS.set('sb.hid',hid);d.close();eyes();render();if(cur)parts();if(page==='shop')draw()};
+  d.showModal();
+}
+{const h=LS.get('sb.hid',0);hid=h===true?1:[1,2,3].includes(h)?h:0}eyes();$('app').classList.toggle('noside',LS.get('sb.side',false)===true);
 const sdTop=()=>`<div class="sdt"><button data-a="side" title="Close the menu" aria-label="Close the menu">${ico('M4 7h16M4 12h16M4 17h16')}</button>${LOGO('lg')}</div>`;
 const tabsH=()=>`<div class="stabs">${TABS.map(t=>`<button data-tab="${t}" aria-pressed="${t===page}">${t==='shop'?'Boxes':t==='fabric'?'Fabric list':t==='count'?'Checklist':'Discounts'}</button>`).join('')}</div>`;
 const shell=()=>{
-  const A=$('app').classList;A.toggle('shopon',page==='shop');A.toggle('topon',TOP.includes(page));A.toggle('home',page==='home');A.toggle('notot',['steps','edit','count','profile','people','history','back'].includes(page)||locked());
+  const A=$('app').classList;A.toggle('shopon',page==='shop');A.toggle('topon',TOP.includes(page));A.toggle('home',page==='home');A.toggle('notot',['steps','edit','count','profile'].includes(page)||locked());
   if(page!=='home')$('up').innerHTML=`<span aria-hidden="true">‹</span> <bdi>${esc(pName(parent(page)))}</bdi>`;
   $('stabs').innerHTML=page==='shop'?tabsH():'';
   if(TOP.includes(page))return;const at=TABS.includes(page)?'shop':page,b=k=>`<button data-go="${esc(k)}"${at===k?' aria-current="page"':''}>${sIcon(k)}<bdi>${esc(sName(k))}</bdi></button>`;
@@ -815,13 +824,13 @@ const yearLast=()=>[...shown().map(r=>r.i),'discounts'].flatMap(k=>changes(k).sl
 const yearLastH=()=>{const e=yearLast();return e?`<button class="lastc wideq" data-a="lastgo" data-p="${esc(e.p)}"${e.g?` data-g1="${esc(e.g)}"`:''}>${ico(STEP.back[3])}<span><small>You stopped here: ${esc(sName(e.p))}, ${chG(e)}${agoT(e.at)}</small>${chT(e,3)}</span><i aria-hidden="true">›</i></button>`:''};
 const WT={add:'Added',chg:'Changed',del:'Removed',gadd:'New godam',gdel:'Godam deleted'};
 const agoT=t=>{const m=Math.floor((Date.now()-t)/6e4),h=new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});return m<1?'just now':m<60?m+' min ago':dayOf(t)===dayOf()?'today '+h:dayOf(t)===dayOf(Date.now()-864e5)?'yesterday '+h:new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' '+h};
-const chT=(e,max=99)=>{const c=e.c||[];return`<b class="w${e.w}">${WT[e.w]}: <bdi>${esc(e.n)}</bdi></b>${e.x?`<span class="cx"><bdi>${esc(e.x)}</bdi></span>`:''}${c.slice(0,max).map(([l,a,b])=>`<span class="cx"><i>${esc(l)}${a==null?'':':'}</i> ${a==null?'':b==null?`<bdi>${esc(a)}</bdi>`:`<bdi class="was">${esc(a)}</bdi> → <bdi class="now">${esc(b)}</bdi>`}</span>`).join('')}${c.length>max?`<span class="cx">and ${c.length-max} more, tap to see</span>`:''}`};
+const chT=(e,max=99)=>{const c=e.c||[];return`<b class="w${e.w}">${WT[e.w]}: <bdi>${esc(hm(e.n))}</bdi></b>${e.x?`<span class="cx"><bdi>${esc(hm(e.x))}</bdi></span>`:''}${c.slice(0,max).map(([l,a,b])=>`<span class="cx"><i>${esc(l)}${a==null?'':':'}</i> ${a==null?'':b==null?`<bdi>${esc(hm(a))}</bdi>`:`<bdi class="was">${esc(hm(a))}</bdi> → <bdi class="now">${esc(hm(b))}</bdi>`}</span>`).join('')}${c.length>max?`<span class="cx">and ${c.length-max} more, tap to see</span>`:''}`};
 const chG=e=>{const g=e.g&&boxes.get(e.g);return g&&!e.w.startsWith('g')?'Godam '+esc(g.n)+', ':''};
 // the last change sits in the top bar, so the page keeps its room. On a narrow bar only the clock shows.
 function lastUp(){
   const b=$('lastb'),e=locked()||TOP.includes(page)||['count','fabric','history','back'].includes(page)||isPt(page)?null:changes()[0];b.hidden=!e;if(!e)return;
   const c=e.c?.[0],x=e.x||(c?c[0]+(c[1]==null?'':': '+(c[2]==null?c[1]:c[1]+' → '+c[2]))+(e.c.length>1?', and '+(e.c.length-1)+' more':''):'');
-  b.innerHTML=`${ico(STEP.back[3])}<span><b class="w${e.w}">${WT[e.w]}: <bdi>${esc(e.n.replace(/, price [\d.,]+$/,''))}</bdi></b><small>${chG(e)}${agoT(e.at)}${x?' · <bdi>'+esc(x)+'</bdi>':''}</small></span>`;b.title='Last changes';b.setAttribute('aria-label','Last changes. '+WT[e.w]+': '+e.n);
+  b.innerHTML=`${ico(STEP.back[3])}<span><b class="w${e.w}">${WT[e.w]}: <bdi>${esc(e.n.replace(/, price [\d.,]+$/,''))}</bdi></b><small>${chG(e)}${agoT(e.at)}${x?' · <bdi>'+esc(hm(x))+'</bdi>':''}</small></span>`;b.title='Last changes';b.setAttribute('aria-label','Last changes. '+WT[e.w]+': '+e.n);
 }
 function lastAsk(){
   const d=$('dlg'),C=changes(),alive=e=>{if(page==='shop')return!!e.r&&!!boxes.get(e.r)&&!boxes.get(e.r).del;if(e.g)return!!boxes.get(e.g)&&!boxes.get(e.g).del&&(!e.r||boxes.get(e.g).rows.some(r=>r.i===e.r));return!!e.r&&!!lineEl(e.r)};
@@ -843,18 +852,18 @@ function formH(D,d){
 }
 function rowsH(D,d){
   const cols=D.f,q=gq.toLowerCase();let rs=d.rows.filter(r=>!q||(r.a||'').toLowerCase().includes(q)||clean(r.b||'').includes(clean(q))),h='';
-  if(D.m){rs=[...rs].sort((a,b)=>(a.d||'').localeCompare(b.d||''));let y='';rs.forEach((r,i)=>{y=r.d.slice(0,4);h+=tr(r);if(rs[i+1]?.d.slice(0,4)!==y&&new Set(rs.map(x=>x.d.slice(0,4))).size>1)h+=`<tr class="y"><td colspan="${cols.length}">${y}</td><td>${f(sum(rs.filter(x=>x.d.startsWith(y)).map(x=>x.v)))}</td></tr>`})}
+  if(D.m){rs=[...rs].sort((a,b)=>(a.d||'').localeCompare(b.d||''));let y='';rs.forEach((r,i)=>{y=r.d.slice(0,4);h+=tr(r);if(rs[i+1]?.d.slice(0,4)!==y&&new Set(rs.map(x=>x.d.slice(0,4))).size>1)h+=`<tr class="y"><td colspan="${cols.length}">${y}</td><td>${lo(sum(rs.filter(x=>x.d.startsWith(y)).map(x=>x.v)))}</td></tr>`})}
   else h=rs.map(tr).join('');
-  function tr(r){return`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}">${cols.map(([k],n)=>`<td>${n?'':'<button class="nm">'}<bdi>${esc(k==='d'&&D.m?mon(r.d):r[k]||(n?'':page==='cash'?'Cash':'No name'))}</bdi>${n?'':'</button>'}</td>`).join('')}<td>${r.v==null?'':f(r.v)}</td></tr>`}
+  function tr(r){return`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}">${cols.map(([k],n)=>`<td>${n?'':'<button class="nm">'}<bdi>${esc(k==='d'&&D.m?mon(r.d):r[k]||(n?'':page==='cash'?'Cash':'No name'))}</bdi>${n?'':'</button>'}</td>`).join('')}<td>${r.v==null?'':(D.v==='Share %'?f:lo)(r.v)}</td></tr>`}
   return rs.length?`<p class="note tip">Tap a line to change, rename or remove it.${page==='cash'?' You can keep every place, or only one total.':''}</p><table class="c${cols.length+1}"><thead><tr>${cols.map(c=>`<th class="b">${c[1]}</th>`).join('')}<th class="b">${D.v||'AED'}</th></tr></thead><tbody>${h}</tbody></table>`:`<div class="empty"><h2>${q?'Nothing found':'Nothing here yet'}</h2><p>${q?'Try another name.':'Type the first line above and press Add. The total adds up by itself.'}</p></div>`;
 }
 const searchH=n=>n>8||gq?`<div class="pad"><input id="gq" type="search" placeholder="Find by name" aria-label="Find by name" value="${esc(gq)}"></div>`:'';
 function listH(){const D=def(),d=ldoc();return head(sName(page),D.opt?null:vsum(d))+`<div class="scroll">${formH(D,d)}${D.m||page==='bank'?'':searchH(d.rows.length)}${page==='bank'?bankH(d):rowsH(D,d)}${D.up?`<div class="pad"><h2>Files</h2>${filesH(d.files,'doc','Upload a file')}</div>`:''}</div>`}
 function bankH(d){
-  return d.rows.length?d.rows.map(r=>`<section class="bk"><div><button class="nm t" data-r="${esc(r.i)}"><bdi>${esc(r.a)||'No name'}</bdi><small>Change name or balance</small></button><b>${f(r.v)}</b></div>${filesH(r.files,'bank:'+r.i,'Upload statement')}</section>`).join(''):`<div class="empty"><h2>Add your first bank</h2><p>Write the bank name and the closing balance, then press Add. After that you can upload its statement as PDF, Excel or a photo.</p></div>`;
+  return d.rows.length?d.rows.map(r=>`<section class="bk"><div><button class="nm t" data-r="${esc(r.i)}"><bdi>${esc(r.a)||'No name'}</bdi><small>Change name or balance</small></button><b>${lo(r.v)}</b></div>${filesH(r.files,'bank:'+r.i,'Upload statement')}</section>`).join(''):`<div class="empty"><h2>Add your first bank</h2><p>Write the bank name and the closing balance, then press Add. After that you can upload its statement as PDF, Excel or a photo.</p></div>`;
 }
 function tableH(){
-  const tb=(H,R,c)=>`<table class="c${H.length}"><thead><tr>${H.map(h=>`<th class="${c}">${h}</th>`).join('')}</tr></thead><tbody>${R.map(r=>`<tr>${r.map((c,i)=>`<td>${i?c==null?'':f(c,3):`<bdi>${esc(c)}</bdi>`}</td>`).join('')}</tr>`).join('')}</tbody></table>`,x=tables(page)[0];
+  const tb=(H,R,c)=>`<table class="c${H.length}"><thead><tr>${H.map(h=>`<th class="${c}">${h}</th>`).join('')}</tr></thead><tbody>${R.map(r=>`<tr>${r.map((c,i)=>`<td>${i?c==null?'':i===r.length-1?bo(c):f(c,3):`<bdi>${esc(c)}</bdi>`}</td>`).join('')}</tr>`).join('')}</tbody></table>`,x=tables(page)[0];
   if(page==='fabric')return tabsH()+head(x.t,x.v)+`<div class="scroll">${x.rows.length?tb(x.head,x.rows,'b'):'<div class="empty"><h2>Nothing here yet</h2><p>Your fabric boxes show here.</p></div>'}</div>`;
   const d=list('discx'),B=boxOff();
   return tabsH()+head(x.t,x.v)+`<div class="scroll"><p class="note tip">This list is for information. The fabric discounts are already out of the box totals.</p>
@@ -868,7 +877,7 @@ function godH(){
   return head(sName('godams'),godT())+`<div class="tabsg">${all.map(x=>`<button data-g="${esc(x.id)}" aria-pressed="${x===g}"><bdi>${esc(x.n)}</bdi></button>`).join('')}<button data-a="gnew">New godam</button></div><div class="scroll">
   <div class="pad"><h2><bdi>${esc(g.n)}</bdi>: ${mo(gsum(g))}</h2><div class="acts"><button class="sec" data-a="gimp">Bring in Excel or PDF</button><button class="sec" data-a="gren">Rename</button><button class="del" data-a="gdel">Delete godam</button></div></div>
   <form class="form" id="gf"><label>Fabric name<input id="g_n" data-keep dir="auto" autocomplete="off" enterkeyhint="next" value="${esc(e?.n||'')}"></label><label>Price<input id="g_p" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${e?.p??''}"></label><fieldset class="rolls${gAll?' full':''}"><legend>Metres of each roll <b id="gtot"></b></legend>${[...Array(gn)].map((_,n)=>`<label><span>${n+1}</span><input id="g_r${n}" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="Roll ${n+1}" value="${pend[n]??''}"></label>`).join('')}</fieldset><div class="btns"><button class="pri">${e?'Save':'Add fabric'}</button><button type="button" class="sec minus" data-minus="g">− Sold</button><button type="button" class="sec" data-a="groll">More rolls</button>${gn>16?`<button type="button" class="sec rall" data-a="gall">${gAll?'Make it small':'Show all rolls'}</button>`:''}${e?'<button type="button" class="sec" data-a="gcan">Cancel</button><button type="button" class="rem" data-a="grem">Remove fabric</button>':''}</div><p class="err" id="gerr"></p></form>
-  ${searchH(g.rows.length)}${rs.length?`<p class="note tip">Tap a fabric to change its rolls.</p><table class="c4"><thead><tr><th class="b">Fabric</th><th class="b rc">Rolls</th><th class="b">Price</th><th class="b">Metres</th><th class="b">AED</th></tr></thead><tbody>${rs.map(r=>`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}"><td><button class="nm"><bdi>${esc(r.n)}</bdi></button>${r.m.length>1?`<small class="rs">${runs(r.m,' rolls')}</small>`:''}</td><td class="rc">${r.m.length>1?runs(r.m,' rolls'):r.m.length?'1 roll':''}</td><td>${f(r.p||0,3)}</td><td>${f(gm(r))}</td><td>${f(gv(r))}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><p>${q?'Nothing found.':'No fabric in this godam yet.'}</p></div>`}</div>`;
+  ${searchH(g.rows.length)}${rs.length?`<p class="note tip">Tap a fabric to change its rolls.</p><table class="c4"><thead><tr><th class="b">Fabric</th><th class="b rc">Rolls</th><th class="b">Price</th><th class="b">Metres</th><th class="b">AED</th></tr></thead><tbody>${rs.map(r=>`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}"><td><button class="nm"><bdi>${esc(r.n)}</bdi></button>${r.m.length>1?`<small class="rs">${runs(r.m,' rolls')}</small>`:''}</td><td class="rc">${r.m.length>1?runs(r.m,' rolls'):r.m.length?'1 roll':''}</td><td>${f(r.p||0,3)}</td><td>${f(gm(r))}</td><td>${bo(gv(r))}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><p>${q?'Nothing found.':'No fabric in this godam yet.'}</p></div>`}</div>`;
 }
 const look={m:'auto',c:'blue',...LS.get('sb.look',{})};
 let gn=12,gAll=false;
@@ -891,22 +900,22 @@ function spread(i){ // 7x25.5 fills seven places
 function gsumUp(){const o=rollIn().map(i=>metres(i.value)||[]).flat(),n=plus(o).length,z=sum(sold(o));if($('gtot'))$('gtot').textContent=o.length?n+(n===1?' roll, ':' rolls, ')+(z?f(z)+' m sold, ':'')+f(sum(o))+' m':''}
 // ---- result first, the calculation behind it
 function finH(){
-  const d=final(),T=fT(d),D=decT(),part=(k,t,v,c)=>`<div class="side1 ${c}"><h2>${t}</h2><b data-t="${k}">${mo(v)}</b></div>${d[k].map(r=>`<div class="fin" data-l="${k}" data-i="${esc(r.i)}"><input id="fa_${esc(r.i)}" class="a" dir="auto" aria-label="Line name" value="${esc(r.a)}" autocomplete="off">${isAuto(r.s)?`<output class="v" data-auto="${r.s}">${f(lv(r))}</output>`:`<input id="fv_${esc(r.i)}" class="v" inputmode="decimal" aria-label="Amount for ${esc(r.a)}" value="${r.v==null?'':f(r.v)}" autocomplete="off">`}<button class="x" data-a="fdel" aria-label="Remove ${esc(r.a)}">×</button>${r.s?`<div class="src">${srcH(r)}</div>`:''}</div>`).join('')}<div class="pad"><button class="sec" data-a="fadd" data-k="${k}">Add a line</button></div>`;
+  const d=final(),T=fT(d),D=decT(),part=(k,t,v,c)=>`<div class="side1 ${c}"><h2>${t}</h2><b data-t="${k}">${mo(v)}</b></div>${d[k].map(r=>`<div class="fin" data-l="${k}" data-i="${esc(r.i)}"><input id="fa_${esc(r.i)}" class="a" dir="auto" aria-label="Line name" value="${esc(r.a)}" autocomplete="off">${isAuto(r.s)?`<output class="v" data-auto="${r.s}">${lo(lv(r))}</output>`:`<input id="fv_${esc(r.i)}" class="v" inputmode="decimal" aria-label="Amount for ${esc(r.a)}" value="${r.v==null?'':f(r.v)}" autocomplete="off">`}<button class="x" data-a="fdel" aria-label="Remove ${esc(r.a)}">×</button>${r.s?`<div class="src">${srcH(r)}</div>`:''}</div>`).join('')}<div class="pad"><button class="sec" data-a="fadd" data-k="${k}">Add a line</button></div>`;
   return`<div class="scroll"><section class="hero"><h1><bdi>${esc(sName('final'))}</bdi> ${Y}</h1><p>AED</p><div class="res" data-t="r">${mo(T.r)}</div><div class="two"><p>What we have<b data-t="have">${mo(T.h)}</b></p><p>What we owe<b data-t="owe">${mo(T.o)}</b></p></div><div class="ratio" aria-hidden="true">${ratio(T)}</div></section>
   <div class="pad acts"><button class="pri" data-a="calc" aria-expanded="${calcO}">${calcO?'Hide the calculation':'Show the calculation'}</button><button class="sec" data-go="share">Share the profit</button><button class="sec" data-exp="final">Download</button></div>
-  ${calcO?`<section class="dq"><h2><bdi>${esc(sName('decor'))}</bdi></h2><div class="add"><label>Take off this year (${Y})<input id="doff" inputmode="decimal" autocomplete="off" value="${D.now?f(D.now):''}"></label><div class="left">Left<b id="dleft">${f(D.l)}</b></div></div><p class="err" id="derr2"></p></section>${part('have','What we have',T.h,'')}${part('owe','What we owe',T.o,'owe')}<div class="end">What we have minus what we owe<strong data-t="r">${mo(T.r)}</strong></div>`:''}</div>`;
+  ${calcO?`<section class="dq"><h2><bdi>${esc(sName('decor'))}</bdi></h2><div class="add"><label>Take off this year (${Y})<input id="doff" inputmode="decimal" autocomplete="off" value="${D.now?f(D.now):''}"></label><div class="left">Left<b id="dleft">${lo(D.l)}</b></div></div><p class="err" id="derr2"></p></section>${part('have','What we have',T.h,'')}${part('owe','What we owe',T.o,'owe')}<div class="end">What we have minus what we owe<strong data-t="r">${mo(T.r)}</strong></div>`:''}</div>`;
 }
-function srcH(r){if(isAuto(r.s))return'Changes by itself with the '+esc(sName('decor'))+' page';const t=srcT(r.s);return r.v!=null&&r2(r.v)===t?'Same as the total in the app':`Total in the app: ${f(t)} <button data-a="fuse">Use it</button>`}
-const ratio=T=>{if(hid)return'';const m=Math.max(T.h,T.o,1);return`<span><i style="width:${Math.max(0,T.h/m*100)}%"></i></span><span class="o"><i style="width:${Math.max(0,T.o/m*100)}%"></i></span>`};
-function finTot(d){const T=fT(d),v={have:T.h,owe:T.o,r:T.r};$('pg').querySelector('.ratio').innerHTML=ratio(T);$('pg').querySelectorAll('[data-t]').forEach(e=>e.textContent=mo(v[e.dataset.t]));$('pg').querySelectorAll('[data-auto]').forEach(e=>e.textContent=f(srcT(e.dataset.auto)))}
+function srcH(r){if(isAuto(r.s))return'Changes by itself with the '+esc(sName('decor'))+' page';const t=srcT(r.s);return r.v!=null&&r2(r.v)===t?'Same as the total in the app':`Total in the app: ${lo(t)} <button data-a="fuse">Use it</button>`}
+const ratio=T=>{if(hid&1)return'';const m=Math.max(T.h,T.o,1);return`<span><i style="width:${Math.max(0,T.h/m*100)}%"></i></span><span class="o"><i style="width:${Math.max(0,T.o/m*100)}%"></i></span>`};
+function finTot(d){const T=fT(d),v={have:T.h,owe:T.o,r:T.r};$('pg').querySelector('.ratio').innerHTML=ratio(T);$('pg').querySelectorAll('[data-t]').forEach(e=>e.textContent=mo(v[e.dataset.t]));$('pg').querySelectorAll('[data-auto]').forEach(e=>e.textContent=lo(srcT(e.dataset.auto)))}
 // what is taken off this year; the lines on the result follow by themselves
 function setOff(v){
-  const d=decor(),D=decT(),others=r2(D.now-(d.offs.find(r=>r.i==='y'+Y)?.v||0)),room=r2(D.l+D.now-others);if(v>room)return'Only '+f(room)+' is left in decor.';
+  const d=decor(),D=decT(),others=r2(D.now-(d.offs.find(r=>r.i==='y'+Y)?.v||0)),room=r2(D.l+D.now-others);if(v>room)return'Only '+lo(room)+' is left in decor.';
   d.offs=d.offs.filter(r=>r.i!=='y'+Y);if(v-others>0)d.offs.push({i:'y'+Y,y:Y,v:r2(v-others)});save(d);decLines();return'';
 }
 function decLines(){const F=final(),D=decT();let ch=false;for(const[k,s,a,v]of[['have','decor:paid','Decor paid',D.p],['owe','decor:off','Decor taken off',D.o]])if(v&&!F[k].some(r=>r.s===s)){F[k].push({i:rid(),a,s,v:null});ch=true}if(ch)save(F);return ch}
 function decH(){
-  const d=decor(),DY=years()[0]||new Date().getFullYear(),D=(()=>{const p=upTo(d.rows,DY),o=upTo(d.offs,DY);return{p,o,l:r2(p-o)}})(),tb=(k,a,t,none)=>`<section class="dc"><h2>${t}</h2>${a.length?`<table><tbody>${[...a].sort((x,y)=>x.y-y.y).map(r=>`<tr><td><bdi>${esc(r.a||(k==='offs'?'Taken off':'Paid'))}</bdi></td><td>${r.y}</td><td>${k==='offs'?'− ':''}${f(r.v)}</td><td><button class="x" data-a="dcdel" data-k="${k}" data-i="${esc(r.i)}" aria-label="Remove">×</button></td></tr>`).join('')}</tbody></table>`:`<p class="note">${none}</p>`}<form class="form dcf" data-k="${k}"><label>${k==='offs'?'Note':'What for'}<input id="d_a_${k}" data-keep dir="auto" autocomplete="off"></label>${yearSel('d_y_'+k,DY)}<label>Amount<input id="d_v_${k}" data-keep inputmode="decimal" autocomplete="off"></label><button class="pri">${k==='offs'?'Take off':'Add'}</button><p class="err" id="d_e_${k}"></p></form></section>`;
+  const d=decor(),DY=years()[0]||new Date().getFullYear(),D=(()=>{const p=upTo(d.rows,DY),o=upTo(d.offs,DY);return{p,o,l:r2(p-o)}})(),tb=(k,a,t,none)=>`<section class="dc"><h2>${t}</h2>${a.length?`<table><tbody>${[...a].sort((x,y)=>x.y-y.y).map(r=>`<tr><td><bdi>${esc(r.a||(k==='offs'?'Taken off':'Paid'))}</bdi></td><td>${r.y}</td><td>${k==='offs'?'− ':''}${lo(r.v)}</td><td><button class="x" data-a="dcdel" data-k="${k}" data-i="${esc(r.i)}" aria-label="Remove">×</button></td></tr>`).join('')}</tbody></table>`:`<p class="note">${none}</p>`}<form class="form dcf" data-k="${k}"><label>${k==='offs'?'Note':'What for'}<input id="d_a_${k}" data-keep dir="auto" autocomplete="off"></label>${yearSel('d_y_'+k,DY)}<label>Amount<input id="d_v_${k}" data-keep inputmode="decimal" autocomplete="off"></label><button class="pri">${k==='offs'?'Take off':'Add'}</button><p class="err" id="d_e_${k}"></p></form></section>`;
   return head(sName('decor'),null)+`<div class="scroll"><div class="bal"><p>Paid<b>${mo(D.p)}</b></p><i aria-hidden="true">−</i><p>Taken off<b>${mo(D.o)}</b></p><i aria-hidden="true">=</i><p>Left in ${DY}<b>${mo(D.l)}</b></p></div>${tb('rows',d.rows,'What we paid','Write what the shop paid for decor, for example 100,000.')}${tb('offs',d.offs||[],'What we took off each year','Nothing taken off yet. You can also do it on the Result page.')}</div>`;
 }
 
@@ -932,7 +941,7 @@ const vs=a=>r2(sum(a.map(r=>r.v)));
 const ava=n=>`<span class="av" aria-hidden="true">${esc([...(n||'?').trim()][0]||'?')}</span>`;
 function peopleH(){
   const P=people().rows,D=LISTS.people;
-  return head('Partners',null)+`<div class="scroll">${formH(D,people())}${P.length?`<p class="note tip">Tap a partner to change what they have and see every share they were given.</p><div class="pts">${P.map(p=>{const g=given(p.i);return`<button class="pt1" data-go="p-${esc(p.i)}">${ava(p.a)}<span><bdi>${esc(p.a)||'No name'}</bdi><small>${[p.v!=null?f(p.v)+'% share':'',p.cap!=null?'AED '+f(p.cap)+' in the shop':''].filter(Boolean).join(', ')||'Share not written yet'}</small></span><span class="gv"><small>Given</small><b>${f(vs(g))}</b></span><i aria-hidden="true">›</i></button>`}).join('')}</div>`:'<div class="empty"><h2>No partners yet</h2><p>Write a name above and press Add.</p></div>'}</div>`;
+  return head('Partners',null)+`<div class="scroll">${formH(D,people())}${P.length?`<p class="note tip">Tap a partner to change what they have and see every share they were given.</p><div class="pts">${P.map(p=>{const g=given(p.i);return`<button class="pt1" data-go="p-${esc(p.i)}">${ava(p.a)}<span><bdi>${esc(p.a)||'No name'}</bdi><small>${[p.v!=null?f(p.v)+'% share':'',p.cap!=null?'AED '+lo(p.cap)+' in the shop':''].filter(Boolean).join(', ')||'Share not written yet'}</small></span><span class="gv"><small>Given</small><b>${lo(vs(g))}</b></span><i aria-hidden="true">›</i></button>`}).join('')}</div>`:'<div class="empty"><h2>No partners yet</h2><p>Write a name above and press Add.</p></div>'}</div>`;
 }
 function partH(){
   const p=ptn();if(!p)return peopleH();
@@ -940,13 +949,13 @@ function partH(){
   return`<div class="scroll"><section class="hero ptop">${ava(p.a)}<div><h1><bdi id="pt_h">${esc(p.a)||'No name'}</bdi></h1><p>Partner</p></div><div class="two"><p>Share<b id="pt_v">${p.v==null?'Not written':f(p.v)+'%'}</b></p><p>Given, all years<b id="pt_g">${mo(vs(g))}</b></p></div></section>
   <section class="card"><h2>What they have</h2><div class="sg3"><label>Name<input id="pp_a" data-pf="a" dir="auto" autocomplete="off" value="${esc(p.a||'')}"></label><label>Share %<input id="pp_v" data-pf="v" inputmode="decimal" autocomplete="off" value="${p.v==null?'':f(p.v)}"></label><label>Money in the shop, AED<input id="pp_cap" data-pf="cap" inputmode="decimal" autocomplete="off" value="${p.cap==null?'':f(p.cap)}"></label></div><p class="err" id="pperr"></p><p class="note">Saved as you type. The share % is used when you split a profit. The money in the shop is only a note, it does not change the result.</p></section>
   <div class="sbar"><h2>Shares given</h2><div class="acts"><button class="pri" data-a="pshare">Add a share</button><button class="sec" data-exp="${esc(page)}">Download</button></div></div>
-  ${ys.length?ys.map(y=>{const m=shareD(y).rows.filter(r=>r.w===p.i),t=vs(m.filter(r=>r.v!=null)),pr=profitOf(y)||0,due=p.v>0?r2(pr*p.v/100):null;return`<section class="card yr1"><div class="yh"><button data-go="h-${y}">${y}<i aria-hidden="true">›</i></button><p>Profit<b>${f(pr)}</b></p>${due!=null?`<p>Their part<b data-due="${y}">${f(due)}</b></p>`:''}<p>Given<b data-giv="${y}">${f(t)}</b></p>${due!=null?`<p>Left<b data-lft="${y}">${f(r2(due-t))}</b></p>`:''}</div>${m.map(r=>payH(y,r)).join('')||'<p class="note">Nothing given for this year yet.</p>'}</section>`}).join(''):'<div class="empty"><h2>No shares yet</h2><p>Press Add a share, or share the profit of a year. Both show here.</p></div>'}
+  ${ys.length?ys.map(y=>{const m=shareD(y).rows.filter(r=>r.w===p.i),t=vs(m.filter(r=>r.v!=null)),pr=profitOf(y)||0,due=p.v>0?r2(pr*p.v/100):null;return`<section class="card yr1"><div class="yh"><button data-go="h-${y}">${y}<i aria-hidden="true">›</i></button><p>Profit<b>${lo(pr)}</b></p>${due!=null?`<p>Their part<b data-due="${y}">${lo(due)}</b></p>`:''}<p>Given<b data-giv="${y}">${lo(t)}</b></p>${due!=null?`<p>Left<b data-lft="${y}">${lo(r2(due-t))}</b></p>`:''}</div>${m.map(r=>payH(y,r)).join('')||'<p class="note">Nothing given for this year yet.</p>'}</section>`}).join(''):'<div class="empty"><h2>No shares yet</h2><p>Press Add a share, or share the profit of a year. Both show here.</p></div>'}
   <div class="pad"><button class="del" data-a="prem">Remove this partner</button></div></div>`;
 }
 const payH=(y,r,title='')=>`<div class="sh" data-s="${esc(r.i)}" data-y="${y}">${title}<div class="sg"><label>Amount<input id="sv_${y}_${esc(r.i)}" data-sf="v" inputmode="decimal" autocomplete="off" value="${r.v==null?'':f(r.v)}"></label><label>Paid by<select id="sh_${y}_${esc(r.i)}" data-sf="how">${HOW.map(h=>`<option${h===r.how?' selected':''}>${h}</option>`).join('')}</select></label><label>Cheque number<input id="so_${y}_${esc(r.i)}" data-sf="no" autocomplete="off" value="${esc(r.no||'')}"></label><label>Date<input id="sd_${y}_${esc(r.i)}" data-sf="d" autocomplete="off" value="${esc(r.d||'')}"></label></div>${filesH(r.files,'share'+y+':'+r.i,'Add cheque photo')}${title?'':`<button class="del" data-a="srem">Remove this share</button>`}</div>`;
 function partTot(){
   const p=ptn();if(!p)return;$('pt_h').textContent=p.a||'No name';$('pt_v').textContent=p.v==null?'Not written':f(p.v)+'%';$('pt_g').textContent=mo(vs(given(p.i)));
-  $('pg').querySelectorAll('[data-giv]').forEach(e=>{const y=+e.dataset.giv,t=vs(given(p.i,y)),due=r2((profitOf(y)||0)*(p.v||0)/100),q=k=>$('pg').querySelector(`[data-${k}="${y}"]`);e.textContent=f(t);if(q('due')){q('due').textContent=f(due);q('lft').textContent=f(r2(due-t))}});
+  $('pg').querySelectorAll('[data-giv]').forEach(e=>{const y=+e.dataset.giv,t=vs(given(p.i,y)),due=r2((profitOf(y)||0)*(p.v||0)/100),q=k=>$('pg').querySelector(`[data-${k}="${y}"]`);e.textContent=lo(t);if(q('due')){q('due').textContent=lo(due);q('lft').textContent=lo(r2(due-t))}});
 }
 function partEdit(t){
   const p=ptn(),k=t.dataset.pf;if(!p)return;let v=t.value;$('pperr').textContent='';
@@ -973,7 +982,7 @@ function profileH(){
 }
 function histH(){
   const ys=allYears();
-  return head('Past years',null,'<button class="pri" data-a="past">Add a past year</button>')+`<div class="scroll">${ys.length?ys.map(y=>{const p=profitOf(y),d=shareD(y),t=d.rows.filter(r=>r.v);return`<button class="go hy" data-go="h-${y}"><b>${y}</b><span>${p==null?'No profit written':'AED '+f(p)}<small>${t.length?t.map(r=>`<span class="sl"><bdi>${esc(shName(r))||'No name'}</bdi><span>${f(r.v)}</span></span>`).join(''):'Not shared yet'}</small></span><i aria-hidden="true">›</i></button>`}).join(''):'<div class="empty"><h2>No years yet</h2><p>Add a past year and write its profit and shares by hand.</p></div>'}</div>`;
+  return head('Past years',null,'<button class="pri" data-a="past">Add a past year</button>')+`<div class="scroll">${ys.length?ys.map(y=>{const p=profitOf(y),d=shareD(y),t=d.rows.filter(r=>r.v);return`<button class="go hy" data-go="h-${y}"><b>${y}</b><span>${p==null?'No profit written':'AED '+lo(p)}<small>${t.length?t.map(r=>`<span class="sl"><bdi>${esc(shName(r))||'No name'}</bdi><span>${lo(r.v)}</span></span>`).join(''):'Not shared yet'}</small></span><i aria-hidden="true">›</i></button>`}).join(''):'<div class="empty"><h2>No years yet</h2><p>Add a past year and write its profit and shares by hand.</p></div>'}</div>`;
 }
 function shRows(y){ // every partner has a line, even before anything is typed
   const d=shareD(y),P=people().rows,out=[];
@@ -1042,7 +1051,7 @@ $('app').addEventListener('click',e=>{
   if(['eup','edn','ehide','eshow'].includes(a)){const k=g('.er').dataset.i;stepsSave(d=>{const vis=d.rows.filter(z=>!z.h&&!AFTER.includes(z.i)),z=d.rows.find(q=>q.i===k);if(a==='ehide')z.h=1;else if(a==='eshow')delete z.h;else{const o=vis[vis.indexOf(z)+(a==='eup'?-1:1)];if(o){const p=d.rows.indexOf(z),q=d.rows.indexOf(o);[d.rows[p],d.rows[q]]=[o,z]}}});if(a==='ehide')toast('Step removed',()=>stepsSave(d=>{delete d.rows.find(q=>q.i===k).h}))}
   // checklist
   if(['ctick','cbox','cdel'].includes(a)){const d=list('count'),z=d.rows.find(q=>q.i===g('[data-ck]').dataset.ck);if(a==='ctick'){z.x=z.x?0:1;save(d);render()}if(a==='cbox')fresh({n:z.a,ck:z.i,tab:z.g});if(a==='cdel')undoable(d,'Removed',()=>{d.rows=d.rows.filter(q=>q!==z)})}
-  if(a==='eye'){hid=!hid;LS.set('sb.hid',hid);eyes();render();toast(hid?'The total is hidden':'The total is shown')}
+  if(a==='eye')return eyeAsk();
   if(a==='side'){const c=$('app').classList.toggle('noside');LS.set('sb.side',c);(c?$('mb'):$('side').querySelector('.sdt button'))?.focus()}
   if(a==='cord'){cOrd=!cOrd;render()}
   if(a==='caz'){const d=list('count');undoable(d,'Sorted A to Z',()=>{const q=d.rows.filter(z=>z.g===cg).sort((x,y)=>x.a.localeCompare(y.a,undefined,{numeric:true,sensitivity:'base'}));d.rows=d.rows.map(z=>z.g===cg?q.shift():z)})}
@@ -1125,7 +1134,7 @@ $('pg').addEventListener('input',e=>{
   if(t.id==='gq'){gq=t.value.trim();render()}
   if(t.dataset.cn&&!t.value.trim())t.value=list('count').rows.find(q=>q.i===t.dataset.cn)?.a||'';
   if(t.dataset.en){const d=stepD(),z=d.rows.find(q=>q.i===t.dataset.en),v=t.value.trim();z.n=!v||v===STEP[z.i]?.[0]?null:v;save(d)}
-  if(t.id==='doff'){const q=clean(t.value),v=q===''?0:num(q);$('derr2').textContent=v>=0?setOff(v):'Use a number, like 20,000.';const D=decT();$('dleft').textContent=f(D.l);finTot(final());if(!$('pg').querySelector('[data-auto="decor:off"]')&&D.o)render()}
+  if(t.id==='doff'){const q=clean(t.value),v=q===''?0:num(q);$('derr2').textContent=v>=0?setOff(v):'Use a number, like 20,000.';const D=decT();$('dleft').textContent=lo(D.l);finTot(final());if(!$('pg').querySelector('[data-auto="decor:off"]')&&D.o)render()}
   if(t.id==='sname'){const s=setD();s.name=t.value.trim();save(s)}
   if(el){const d=final(),l=d[el.dataset.l].find(z=>z.i===el.dataset.i);if(t.className==='a')l.a=t.value;else{const s=clean(t.value),v=s===''?null:s[0]==='-'?-num(s.slice(1)):num(s);t.setAttribute('aria-invalid',v!==v);t.style.borderColor=v!==v?'var(--red)':'';if(v!==v)return;l.v=v}save(d);finTot(d);const s=el.querySelector('.src');if(s)s.innerHTML=srcH(l)}
 });
@@ -1210,7 +1219,7 @@ function exportAsk(k){xk=k;
   const pick=n=>{T=n===''?both:[both[n]];name='Checklist'+(n===''?'':', '+T[0].t.toLowerCase());d.querySelectorAll('[data-w]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===n))};
   if(two){d.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>pick(b.dataset.w));pick(cg==='m'?'0':'1')} // the list that is open comes first
   let asB=false;const how=v=>{asB=v==='boxes';LS.set('sb.pdf',v);name=asB?'Boxes':'Fabric list';d.querySelectorAll('[data-look2]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.look2===v));$('dx').hidden=asB;
-    $('lk2').textContent=asB?(B.length<live().length?'Only the '+B.length+(B.length===1?' box':' boxes')+' you see now.':B.length===1?'Your box.':'All '+B.length+' boxes.')+' Every measurement is written.'+(hid?' The total on top is hidden, so it is not printed.':''):'All boxes, one line for each.'};
+    $('lk2').textContent=asB?(B.length<live().length?'Only the '+B.length+(B.length===1?' box':' boxes')+' you see now.':B.length===1?'Your box.':'All '+B.length+' boxes.')+' Every measurement is written.'+(hid?' What you hide with the eye is not printed: '+['','the main amount','the amount of the boxes','every amount'][hid]+'.':''):'All boxes, one line for each.'};
   const run=(b,mk,ext)=>async()=>{const o=b.textContent;b.textContent='Making it…';b.disabled=true;$('derr').textContent='';
     try{await give(`Sange bezan ${isP(k)?'':Y+' '}${name}.${ext}`.replace(/[\\/:*?"<>|]/g,' '),await mk(T));d.close()}
     catch(e){$('derr').textContent=e.code==='declined'?'Not saved.':e.message==='net'?'Could not load the file maker. Check your internet and try again.':'The file could not be saved here. Open the page in a browser and try again.'}
@@ -1261,9 +1270,9 @@ async function boxPdf(B){
     const w=span*cw+(span-1)*G-2*P,k=calc(b),gone=sold(b.m),q=b.m.length||b.w.length,pr=priceT(b);font(20,700);const pw=x.measureText(pr).width+18;font(21,700);const nm=wrap((b.n||'No name').split(/\s+/).filter(Boolean),w-pw-10);
     font(19);const L=[],put=(t,red)=>L.push(...t.map(t=>({t,red})));
     put(wrap(plus(b.m).map(v=>f(v)),w,' + '));if(gone.length)put(wrap(gone.map((v,i)=>(i?'':'− ')+f(v)+(i===gone.length-1?' sold':'')),w,' − '));
-    if(b.w.length)put(wrap(b.w.map((v,i)=>f(net(v))+(i===b.w.length-1?' kg':'')),w,' + '));if(b.a.length&&(q||b.a.length>1))put(wrap(b.a.map((v,i)=>(i?'':'AED ')+f(v)),w,' + '));
-    const off=[...b.d.map(v=>f(v)+' m'),...(b.dk||[]).map(v=>f(v)+' kg'),...(b.da||[]).map(v=>'AED '+f(v))];if(off.length)put(wrap(off.map((v,i)=>(i?'':'− ')+v),w,' − '),1);
-    return{b,span,w,pr,pw,nm,L,tot:f(k.total),met:q?f(k.met)+' m':'',h:Math.max(150,2*P+nm.length*NH+4+L.length*LH+8+36)};
+    if(b.w.length)put(wrap(b.w.map((v,i)=>f(net(v))+(i===b.w.length-1?' kg':'')),w,' + '));if(b.a.length&&(q||b.a.length>1))put(wrap(b.a.map((v,i)=>(i?'':'AED ')+bo(v)),w,' + '));
+    const off=[...b.d.map(v=>f(v)+' m'),...(b.dk||[]).map(v=>f(v)+' kg'),...(b.da||[]).map(v=>'AED '+bo(v))];if(off.length)put(wrap(off.map((v,i)=>(i?'':'− ')+v),w,' − '),1);
+    return{b,span,w,pr,pw,nm,L,tot:bo(k.total),met:q?f(k.met)+' m':'',h:Math.max(150,2*P+nm.length*NH+4+L.length*LH+8+36)};
   };
   // rows of four; a box with very many numbers gets a wider card, and the last card of a row fills what is left
   const rows=[];let row=[],used1=0;const shut=()=>{if(!row.length)return;if(used1<C&&rows.next){const l=row.pop();row.push(make(l.b,l.span+C-used1))}rows.push(row);row=[];used1=0};
@@ -1288,7 +1297,7 @@ async function boxPdf(B){
   for(const[i,pg]of pages.entries()){
     x.setTransform(Z,0,0,Z,0,0);x.fillStyle='#fff';x.fillRect(0,0,W,H);x.textBaseline='middle';x.fillStyle='#171a26';
     if(!i){if(im){const k=Math.min(110/im.height,300/im.width);x.drawImage(im,W-M-im.width*k,M-6,im.width*k,im.height*k)}
-      font(32,700);x.direction=R0?'rtl':'ltr';x.textAlign='left';if(R0)x.textAlign='right';x.fillText(nm,R0?M+x.measureText(nm).width:M,M+16);x.direction='ltr';x.textAlign='left';font(22);x.fillText('Year '+Y+', '+sName('shop')+', '+B.length+(B.length===1?' box':' boxes'),M,M+54);if(!hid){font(26,800);x.fillText('AED '+f(sum(B.map(b=>calc(b).total))),M,M+90)}}
+      font(32,700);x.direction=R0?'rtl':'ltr';x.textAlign='left';if(R0)x.textAlign='right';x.fillText(nm,R0?M+x.measureText(nm).width:M,M+16);x.direction='ltr';x.textAlign='left';font(22);x.fillText('Year '+Y+', '+sName('shop')+', '+B.length+(B.length===1?' box':' boxes'),M,M+54);if(!(hid&1)){font(26,800);x.fillText('AED '+f(sum(B.map(b=>calc(b).total))),M,M+90)}}
     else{font(20);x.direction='ltr';x.textAlign='left';x.fillText('Year '+Y+', '+sName('shop'),M,M+14)}
     for(const o of pg)card1(o);
     font(18);x.fillStyle='#5b6072';x.direction='ltr';x.textAlign='center';x.fillText('Page '+(i+1)+' of '+pages.length,W/2,H-M+6);
@@ -1418,7 +1427,7 @@ async function daily(){
 // ---- get back lost data
 const NOTB=[...KEEP,'weights'],when=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 let vers=null;
-const lineN=(r,d)=>r.a||r.n||(r.d?mon(r.d):'')||(STEP[r.i]?.[0])||'Line',lineV=r=>r.v!=null?f(r.v):r.m?f(sum(r.m))+' m':'';
+const lineN=(r,d)=>r.a||r.n||(r.d?mon(r.d):'')||(STEP[r.i]?.[0])||'Line',lineV=r=>r.v!=null?lo(r.v):r.m?f(sum(r.m))+' m':'';
 // in words: what this earlier version has, and the page now does not
 function diffs(o,n){
   const out=[];n=n&&!n.del?n:null;if(!n)return['The page is deleted now'];
