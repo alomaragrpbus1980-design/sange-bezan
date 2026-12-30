@@ -25,9 +25,14 @@ const metres=s=>{const t=terms(s);return t&&[...t.m,...t.d.map(x=>-x)]},plus=m=>
 const below=(have,off)=>`Only ${f(Math.max(0,r2(have)))} m are here, so you cannot take off ${f(r2(off))}.`;
 
 // ---- calculation
-const net=w=>w.x??Math.max(0,w.k-w.r*w.rw-w.p*w.pw);
+// what can be on the scale with the fabric: [short name, for one, for more, its weight in the saved weights]
+const KIND={p:['Patti','patti','patti','pw'],r:['Roll','roll','rolls','rw'],q:['44 roll','44-inch roll','44-inch rolls','qw']};
+const kinds=(n,k)=>f(n)+(k==='q'?' × 44-inch roll':' '+KIND[k][n===1?1:2]);
+const tare=w=>w.r*(w.rw||0)+w.p*(w.pw||0)+(w.q||0)*(w.qw||0);
+const net=w=>w.x??Math.max(0,w.k-tare(w));
+const sangKg=b=>!(b.sk>0)?0:!b.sc?b.sk:b.se==null?0:Math.max(0,Math.round((b.sk-b.sc*b.se)*1e6)/1e6); // fabric only: without its rolls or patti
 function calc(b){
-  const dk=sum(b.dk||[]),da=sum(b.da||[]),q=b.sm>0&&b.sk>0?b.sm/b.sk:0,kg=sum(b.w.map(net))-dk,wm=kg*q,gross=sum(b.m)+wm,off=sum(b.d),met=r2(gross-off),amt=sum(b.a),offM=r2(off+dk*q);
+  const dk=sum(b.dk||[]),da=sum(b.da||[]),sg=sangKg(b),q=b.sm>0&&sg>0?b.sm/sg:0,kg=sum(b.w.map(net))-dk,wm=kg*q,gross=sum(b.m)+wm,off=sum(b.d),met=r2(gross-off),amt=sum(b.a),offM=r2(off+dk*q);
   return{kg,wm,gross,off,met,amt,dk,da,offM,dv:r2(offM*(b.p||0)+da),total:r2(met*(b.p||0)+amt-da)};
 }
 const hasOff=b=>b.d.length||b.dk?.length||b.da?.length;
@@ -42,9 +47,9 @@ const dirty=new Set(LS.keys('sb.b.').filter(id=>boxes.has(id)));
 const base=new Map(),rev=new Map();for(const[id,b]of boxes){base.set(id,dirty.has(id)?LS.get('sb.b.'+id,null):JSON.stringify(b));const r=LS.get('sb.r.'+id,0);if(r)rev.set(id,r)}
 let Y=LS.get('sb.year',new Date().getFullYear()),FI=LS.get('sb.file','main'),page='home';const inF=d=>(d.f||'main')===FI;
 let cur=null,edit=null,view='all',busy=false,online=false,slow=false,failed=false,tooBig=false;
-const wt={get rw(){return boxes.get('weights')?.rw??null},get pw(){return boxes.get('weights')?.pw??null}}; // kg of one empty roll and patti
+const wt={get rw(){return boxes.get('weights')?.rw??null},get pw(){return boxes.get('weights')?.pw??null},get qw(){return boxes.get('weights')?.qw??null}}; // kg of one empty roll, patti and 44-inch roll
 const live=(y=Y)=>[...boxes.values()].filter(b=>!b.del&&!b.k&&b.y===y&&inF(b));
-const used=b=>b.n||b.p!=null||b.m.length||b.w.length||b.a.length||hasOff(b)||b.sm||b.sk;
+const used=b=>b.n||b.p!=null||b.m.length||b.w.length||b.a.length||hasOff(b)||b.sm||b.sk||b.sc;
 const copy=x=>JSON.parse(JSON.stringify(x));
 
 const noRoom=new Set(),kept=(id,ok)=>{ok?noRoom.delete(id):noRoom.add(id);return ok}; // pages this device could not write down
@@ -60,7 +65,8 @@ const logId=b=>(b.f?b.f+'~':'')+(b.sy||b.y||'all')+'-log-'+(isBox(b)?'shop':b.k=
 const rowName=r=>r.n||r.a||(r.d?mon(r.d):'')||'No name';
 const rowsOf=d=>d.k==='final'?[...(d.have||[]),...(d.owe||[])]:d.k==='decor'?[...(d.rows||[]),...(d.offs||[]).map(r=>({...r,a:r.a||'Taken off'}))]:d.k==='share'?(d.rows||[]).map(r=>({...r,a:r.n,n:undefined})):d.rows||[];
 const unit=(d,v)=>v==null?'':d.k==='people'?f(v)+'%':'AED '+f(v);
-const rollsT=m=>{const g=sold(m),t=runs(plus(m))+' m'+(g.length?g.map(x=>' − '+f(x)).join('')+' m sold':'');const n=plus(m).length;return n>1?(t.length<50?t:f(sum(m))+' m')+' ('+n+' rolls)':t},kgT=w=>f(w.k)+' kg'+(w.r?', '+f(w.r)+' rolls':'')+(w.p?', '+f(w.p)+' patti':'')+(w.x!=null?', fabric '+f(w.x)+' kg':'');
+const onIt=w=>['r','p','q'].map(k=>w[k]?', '+kinds(w[k],k):'').join('');
+const rollsT=m=>{const g=sold(m),t=runs(plus(m))+' m'+(g.length?g.map(x=>' − '+f(x)).join('')+' m sold':'');const n=plus(m).length;return n>1?(t.length<50?t:f(sum(m))+' m')+' ('+n+' rolls)':t},kgT=w=>f(w.k)+' kg'+onIt(w)+(w.x!=null?', fabric '+f(w.x)+' kg':'');
 const listD=d=>d.k==='list'?LISTS[d.l]:LISTS[d.k]||{f:[['a','Name'],['b','Note'],['d','Date']]};
 // the exact thing, in the words you know it by
 const rowTitle=(r,d)=>isBox(d)?(r.n||'Box without a name')+(r.p!=null?', price '+f(r.p,3):''):r.m?(r.n||'No name')+(r.p?', price '+f(r.p,3):''):listD(d).m?mon(r.d)+(r.a?', '+r.a:''):rowName(r)+(d.k==='final'?(d.owe||[]).some(z=>z.i===r.i)?' (what we owe)':' (what we have)':d.k==='share'?', share of '+d.sy:d.k==='decor'&&r.y?', '+r.y:'');
@@ -83,7 +89,7 @@ function rowDiff(o,n,d){
   if(isBox(d)||n.m||o.m){
     add('Name',o.n,n.n);add('Price',P(o.p),P(n.p));out.push(...partDiff(plus(o.m),plus(n.m),'Roll',M),...partDiff(sold(o.m),sold(n.m),'Sold',M));
     if(isBox(d)){out.push(...partDiff(o.w,n.w,'Weighing',kgT),...partDiff(o.a,n.a,'Amount',x=>'AED '+f(x)),...partDiff(o.d,n.d,'Discount',M),...partDiff(o.dk,n.dk,'Discount',x=>f(x)+' kg'),...partDiff(o.da,n.da,'Discount',x=>'AED '+f(x)));
-      add('Sang metres',P(o.sm),P(n.sm));add('Sang kg',P(o.sk),P(n.sk));
+      add('Sang metres',P(o.sm),P(n.sm));add('Sang kg',P(o.sk),P(n.sk));{const T=b=>b.sc?kinds(b.sc,b.sg)+(b.se!=null?', '+f(b.se,3)+' kg each':''):'';add('On the scale with the sang',T(o),T(n))}
       add('Total','AED '+f(calc(o).total),'AED '+f(calc(n).total));if(!!o.cm!==!!n.cm)out.push([n.cm?'Ticked: metres checked':'Tick taken off: metres checked']);if(!!o.ca!==!!n.ca)out.push([n.ca?'Ticked: amount right':'Tick taken off: amount right'])}
     else{if(o.m?.length!==n.m?.length||sold(n.m).length)add('All metres',M(gm(o)),M(gm(n)));add('Total','AED '+f(gv(o)),'AED '+f(gv(n)))}
   }else{
@@ -248,8 +254,8 @@ SB.keep=()=>ui();
 SB.stop=()=>{ui();clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;SB.c.removeAllChannels();if($('dlg').open)$('dlg').close();$('toast').hidden=true}; // the app was opened in another window of this browser
 
 // ---- the things that were changed on two devices
-const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done'};
-const vText=(k,v)=>v==null||v===''||Array.isArray(v)&&!v.length?'empty':v===true?'yes':v===false?'no':k==='logo'?'a picture':k==='w'&&Array.isArray(v)?v.map(x=>f(net(x))).join(' + '):k==='m'&&Array.isArray(v)?runs(v):Array.isArray(v)?v.map(x=>typeof x==='object'?'…':typeof x==='number'?f(x):x).join(' + '):typeof v==='number'?f(v):String(v);
+const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',sc:'Rolls or patti with the sang',sg:'Roll or patti',se:'Weight of one empty',rw:'Weight of a roll',pw:'Weight of a patti',qw:'Weight of a 44-inch roll',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done'};
+const vText=(k,v)=>v==null||v===''||Array.isArray(v)&&!v.length?'empty':v===true?'yes':v===false?'no':k==='logo'?'a picture':k==='sg'&&KIND[v]?KIND[v][1]:k==='w'&&Array.isArray(v)?v.map(x=>f(net(x))).join(' + '):k==='m'&&Array.isArray(v)?runs(v):Array.isArray(v)?v.map(x=>typeof x==='object'?'…':typeof x==='number'?f(x):x).join(' + '):typeof v==='number'?f(v):String(v);
 const KN={set:'Shop name and logo',weights:'Weight of roll and patti',steps:'Steps',people:'Partners'};
 const docName=(id,d)=>!d?'Page':d.k?(KN[d.k]||d.n||d.name||sName(id.replace(/^.*~/,'').replace(/^\d{4}-/,'').replace(/^(share)-\d{4}$/,'$1'))||'Page')+(d.y||d.sy?' '+(d.y||d.sy):''):'Box '+(d.n||'without a name')+(d.y?' '+d.y:'');
 function clashText(c){
@@ -415,12 +421,12 @@ function patch(b){ // while typing, change only what moved
 // ---- one box
 let dm='d',useR=LS.get('sb.useR',false);
 const arr=(k,b=cur)=>k==='d'?(b[dm]??=[]):b[k];
-const F={m:['im'],w:['wk','wr','wp','wx'],a:['ia'],d:['id']};
+const F={m:['im'],w:['wk','wr','wp','wq','wx'],a:['ia'],d:['id']};
 function open(b,focus){sameO=null;clearTimeout(up.h);flushLive(b.id);cur=b;edit=null;dm=b.a.length&&!b.m.length&&!b.w.length||b.tab==='a'?'da':'d';clearFields();$('app').classList.add('open');if(here()!=='box'){history.pushState(null,'','#box');trail.push('box')}if(page!=='shop'){page='shop';shell()}$('names').innerHTML=[...new Set(live().map(x=>x.n).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');fill();$('in').scrollTop=0;draw();ui();if(focus)$(focus).focus()}
-function clearFields(){for(const k in F){F[k].forEach(i=>$(i).value='');$('e'+k).textContent=''}$('perr').textContent='';$('wx').placeholder=''}
+function clearFields(){$('sgm').hidden=true;$('sgb').setAttribute('aria-expanded',false);for(const k in F){F[k].forEach(i=>$(i).value='');$('e'+k).textContent=''}$('perr').textContent='';$('wx').placeholder=''}
 function put(i,v){if(document.activeElement!==$(i))$(i).value=v??''}
 function fill(){
-  put('n',cur.n);put('p',cur.p);put('sm',cur.sm);put('sk',cur.sk);put('rw',wt.rw);put('pwt',wt.pw);
+  put('n',cur.n);put('p',cur.p);put('sm',cur.sm);put('sk',cur.sk);put('rw',wt.rw);put('pwt',wt.pw);put('qwt',wt.qw);put('sc',cur.sc);
   document.querySelectorAll('#tabs [data-t]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.t===cur.tab));
   $('pm').hidden=cur.tab!=='m';$('pw').hidden=cur.tab!=='w';$('pa').hidden=cur.tab!=='a';
   $('p').closest('label').hidden=cur.tab==='a'; // the amount is already the total. A price typed before stays in the box.
@@ -431,11 +437,11 @@ function parts(){
   $('cm').innerHTML=chip('m',b.m,x=>x<0?`− ${f(-x)} sold`:f(x));$('ca').innerHTML=chip('a',b.a,x=>f(x));if(dm==='dk'&&!b.w.length)dm='d';
   $('cd').innerHTML=[['d',' m'],['dk',' kg'],['da',' AED']].map(([D,u])=>(b[D]||[]).map((x,i)=>`<button data-k="d" data-dm="${D}" data-i="${i}" class="${edit?.k==='d'&&dm===D&&edit.i===i?'ed1':''}">− ${f(x)}${u}</button>`).join('')).join('');
   document.querySelectorAll('[data-dm2]').forEach(e=>{e.setAttribute('aria-pressed',e.dataset.dm2===dm);e.hidden=e.dataset.dm2==='dk'&&!b.w.length});
-  const rOn=useR||edit?.k==='w'&&(b.w[edit.i]?.r||b.w[edit.i]?.p||b.w[edit.i]?.x!=null);$('ur').checked=useR;document.querySelectorAll('.ro').forEach(e=>e.hidden=!rOn);$('pw').classList.toggle('slim',!rOn);
-  $('cw').innerHTML=chip('w',b.w,w=>`<span>${f(w.k)} kg${w.r?', '+f(w.r)+' rolls':''}${w.p?', '+f(w.p)+' patti':''}</span><strong>${f(net(w))} kg</strong>`);
-  $('wn').textContent=b.w.length?(c.wm?`${c.dk?f(c.kg+c.dk)+' − '+f(c.dk)+' = ':''}${f(c.kg)} kg ÷ ${f(b.sk,3)} × ${f(b.sm)} = ${f(c.wm)} metres`:`${f(c.kg)} kg. Type the sang to get the metres.`):'Sang is the sample roll: how many metres, and how many kg it weighs.';
+  const rOn=useR||edit?.k==='w'&&(b.w[edit.i]?.r||b.w[edit.i]?.p||b.w[edit.i]?.q||b.w[edit.i]?.x!=null);$('ur').checked=useR;document.querySelectorAll('.ro').forEach(e=>e.hidden=!rOn);$('pw').classList.toggle('slim',!rOn);sangUp();
+  $('cw').innerHTML=chip('w',b.w,w=>`<span>${f(w.k)} kg${onIt(w)}</span><strong>${f(net(w))} kg</strong>`);
+  $('wn').textContent=b.w.length?(c.wm?`${c.dk?f(c.kg+c.dk)+' − '+f(c.dk)+' = ':''}${f(c.kg)} kg ÷ ${f(sangKg(b),3)} × ${f(b.sm)} = ${f(c.wm)} metres`:`${f(c.kg)} kg. ${b.sm>0&&b.sk>0?'The sang needs the weight of one empty '+KIND[b.sg]?.[1]+'.':'Type the sang to get the metres.'}`):'Sang is the sample roll: how many metres, and how many kg it weighs.';
   const S1=sum(sold(b.m));$('calc').innerHTML=(b.m.length||b.w.length||b.d.length?`<span class="${b.cm?'hm':''}">${c.off||S1?f(c.gross+S1)+(S1?' − '+f(S1)+' sold':'')+(c.off?' − '+f(c.off):'')+' = ':''}${f(c.met)} m</span><span>× ${f(b.p||0,3)}${b.a.length?' + '+f(c.amt):''}${c.da?' − '+f(c.da):''} =</span>`:c.da?`<span>${f(c.amt)} − ${f(c.da)} =</span>`:'')+`<strong class="${b.ca?'ha':''}">${f(c.total)}</strong>`;
-  const ro=plus(b.m).length+sum(b.w.map(w=>w.r));$('calc').innerHTML+=ro>1?`<small>${f(ro)} rolls</small>`:'';
+  const ro=plus(b.m).length+sum(b.w.map(w=>w.r+(w.q||0)));$('calc').innerHTML+=ro>1?`<small>${f(ro)} rolls</small>`:'';
   $('ed').textContent=c.met<0||c.kg<0||c.total<0?c.gross<0?'More metres are sold than what is in this box. Check the minus numbers.':'The discount is more than what is in this box.':'';
   $('tm').setAttribute('aria-pressed',b.cm);$('ta').setAttribute('aria-pressed',b.ca);
   for(const k in F){const on=edit?.k===k;document.querySelector(`[data-rem="${k}"]`).hidden=!on;document.querySelector(`[data-add="${k}"]`).textContent=on?'Save':k==='d'?'Take off':'Add'}
@@ -480,19 +486,27 @@ function same(){
   if(el.hidden)return;const on=sameO===cur.id;
   el.innerHTML=`<button type="button" class="smh" data-same aria-expanded="${on}"><span>Price ${f(cur.p,3)} already has ${s.length===1?'a box':s.length+' boxes'}</span>${ico('M6 9l6 6 6-6')}</button>${on?`<p>Tap a box to add this one to it.</p><div class="sml">${s.map(x=>`<button data-join="${esc(x.id)}"><bdi>${esc(x.n)||'No name'}</bdi>, ${f(calc(x).met)} m</button>`).join('')}</div>`:''}`;
 }
+// the small box beside Sang kg
+const kindOf=b=>b.sc&&KIND[b.sg]?b.sg:LS.get('sb.sg','p');
+function sangUp(){
+  const b=cur,k=kindOf(b),K=KIND[k],D=$('wts'),on=!!b.sc;$('sgt').textContent=K[0];$('sc').setAttribute('aria-label',K[2]+' on the scale with the sang');
+  D.hidden=!on&&!document.querySelector('.ro:not([hidden])');if(on&&b.se==null)D.open=true;
+  $('sn2').hidden=!on;$('sn2').classList.toggle('err',on&&(b.se==null||b.sk>0&&!sangKg(b)));
+  if(on)$('sn2').innerHTML=b.se==null?`Write the weight of one empty ${K[1]} below.`:!(b.sk>0)?`${kinds(b.sc,k)}, ${f(b.se,3)} kg each`:!sangKg(b)?`${kinds(b.sc,k)} of ${f(b.se,3)} kg is more than the sang weighs.`:`${f(b.sk,3)} kg − ${kinds(b.sc,k)} = <strong>${f(sangKg(b),3)} kg</strong> of fabric`;
+}
 function changed(tick){if(!tick)cur.cm=cur.ca=false;save(cur);parts();patch(cur)}
 function readW(){
-  const v=i=>$(i).value.trim()===''?0:num($(i).value),k=v('wk'),r=v('wr'),p=v('wp'),o=edit?.k==='w'?cur.w[edit.i]:null,rw=o?.rw??wt.rw,pw=o?.pw??wt.pw,x=$('wx').value.trim()===''?null:num($('wx').value);
-  return{k,r,p,rw,pw,x};
+  const v=i=>$(i).value.trim()===''?0:num($(i).value),k=v('wk'),r=v('wr'),p=v('wp'),q=v('wq'),o=edit?.k==='w'?cur.w[edit.i]:null,rw=o?.rw??wt.rw,pw=o?.pw??wt.pw,qw=o?.qw??wt.qw,x=$('wx').value.trim()===''?null:num($('wx').value);
+  return{k,r,p,rw,pw,...(q?{q,qw}:{}),x};
 }
 function add(k,quiet){ // returns false when what is typed cannot be used
   const err=t=>{$('e'+k).textContent=t;return false};
   if(F[k].every(i=>!$(i).value.trim()))return true;
   if(k==='w'){
-    const w=readW();if(!useR&&edit?.k!=='w'){w.r=w.p=0;w.x=null}if(!(w.k>0))return err('Type the kg on the scale as a number.');
-    if(!(w.r>=0&&w.p>=0)||(w.x!=null&&!(w.x>=0)))return err('Use numbers only, like 12 or 0.5.');
-    if(w.x==null&&(w.r>0&&w.rw==null||w.p>0&&w.pw==null)){$('pw').querySelector('details').open=true;return err('First write the weight of one empty '+(w.r>0&&w.rw==null?'roll':'patti')+' below.')}
-    if(w.x==null&&w.k-w.r*w.rw-w.p*w.pw<0)return err('The rolls and patti weigh more than the total kg.');
+    const w=readW();if(!useR&&edit?.k!=='w'){w.r=w.p=0;delete w.q;delete w.qw;w.x=null}if(!(w.k>0))return err('Type the kg on the scale as a number.');
+    if(!(w.r>=0&&w.p>=0&&(w.q??0)>=0)||(w.x!=null&&!(w.x>=0)))return err('Use numbers only, like 12 or 0.5.');
+    const no=w.x==null&&['r','p','q'].find(z=>w[z]>0&&w[KIND[z][3]]==null);if(no){$('wts').open=true;return err('First write the weight of one empty '+KIND[no][1]+' below.')}
+    if(w.x==null&&w.k-tare(w)<0)return err('The rolls and patti weigh more than the total kg.');
     if(edit?.k===k)cur.w[edit.i]=w;else cur.w.push(w);
   }else if(k==='m'){
     const t=metres($('im').value);if(!t||edit?.k===k&&t.length!==1)return err('Use a number, like 12 or 8.5. For sold metres write −11.');
@@ -535,10 +549,17 @@ for(const[i,k]of[['p','p'],['sm','sm'],['sk','sk']])$(i).oninput=()=>{
   if(s===''){cur[k]=null;E.textContent=''}else if(v===v&&(v>0||k==='p')){cur[k]=v;E.textContent=''}else{E.textContent='Use a number, like 12 or 8.5.';return}
   changed();
 };
-for(const[i,k]of[['rw','rw'],['pwt','pw']])$(i).oninput=()=>{const v=num($(i).value);if(v>=0){save({id:'weights',k:'weights',t:0,...boxes.get('weights'),[k]:v});hintNet()}};
-function hintNet(){const w=readW();$('wx').placeholder=w.k>0&&w.r>=0&&w.p>=0?f(Math.max(0,w.k-w.r*w.rw-w.p*w.pw),3):''}
+for(const[i,k]of[['rw','rw'],['pwt','pw'],['qwt','qw']])$(i).oninput=()=>{const v=num($(i).value);if(v>=0){save({id:'weights',k:'weights',t:0,...boxes.get('weights'),[k]:v});hintNet();if(cur.sc&&KIND[cur.sg]?.[3]===k){cur.se=v;changed()}}};
+const sangSet=(n,k)=>{cur.sc=n;cur.sg=n?k:null;cur.se=n?wt[KIND[k][3]]:null;changed()};
+$('sc').oninput=()=>{const s=$('sc').value.trim(),v=num(s);$('ew').textContent='';if(!s||v===0)return sangSet(null);if(!(v>0))return $('ew').textContent='Use a number, like 2 or 3.';cur.sc&&cur.se!=null?(cur.sc=v,changed()):sangSet(v,kindOf(cur))};
+const sgMenu=on=>{$('sgm').hidden=!on;$('sgb').setAttribute('aria-expanded',on);if(on)$('sgm').innerHTML=['p','r','q'].map(k=>{const w=wt[KIND[k][3]];return`<button type="button" data-sg="${k}" aria-pressed="${k===kindOf(cur)}"><span>${k==='q'?'44-inch roll':KIND[k][0]}</span><small>${w==null?'no weight yet':f(w,3)+' kg'}</small></button>`}).join('')};
+$('sgb').onclick=()=>sgMenu($('sgm').hidden);
+$('sgm').onclick=e=>{const k=e.target.closest('[data-sg]')?.dataset.sg;if(!k)return;LS.set('sb.sg',k);sgMenu(false);cur.sc?sangSet(cur.sc,k):sangUp();$('sc').focus();$('sc').select()};
+document.addEventListener('pointerdown',e=>{if(!$('sgm').hidden&&!e.target.closest('.sgc'))sgMenu(false)});
+$('in').addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sgm').hidden){e.stopPropagation();sgMenu(false);$('sgb').focus()}});
+function hintNet(){const w=readW();$('wx').placeholder=w.k>0&&w.r>=0&&w.p>=0&&(w.q??0)>=0?f(Math.max(0,w.k-tare(w)),3):''}
 for(const k in F)F[k].forEach(i=>$(i).oninput=()=>{$('e'+k).textContent='';if(k==='w')hintNet();ui()});
-const nxt={n:()=>$(cur.tab==='a'?'ia':'p').focus(),p:()=>$(cur.tab==='w'?(cur.sm?'wk':'sm'):F[cur.tab][0]).focus(),sm:()=>$('sk').focus(),sk:()=>$('wk').focus(),wk:()=>$('wk').value.trim()||!cur.w.length?(document.querySelector('.ro').hidden?add('w'):$('wr').focus()):nextBox(),wr:()=>add('w'),wp:()=>add('w'),wx:()=>add('w'),im:()=>$('im').value.trim()||!cur.m.length?add('m'):nextBox(),ia:()=>add('a'),id:()=>add('d')};
+const nxt={n:()=>$(cur.tab==='a'?'ia':'p').focus(),p:()=>$(cur.tab==='w'?(cur.sm?'wk':'sm'):F[cur.tab][0]).focus(),sm:()=>$('sk').focus(),sk:()=>{$('sc').focus();$('sc').select()},sc:()=>{if(cur.sc&&cur.se==null){$('wts').open=true;$({r:'rw',p:'pwt',q:'qwt'}[cur.sg]).focus()}else $('wk').focus()},rw:()=>$('wk').focus(),pwt:()=>$('wk').focus(),qwt:()=>$('wk').focus(),wk:()=>$('wk').value.trim()||!cur.w.length?(document.querySelector('.ro').hidden?add('w'):$('wr').focus()):nextBox(),wr:()=>add('w'),wp:()=>add('w'),wq:()=>add('w'),wx:()=>add('w'),im:()=>$('im').value.trim()||!cur.m.length?add('m'):nextBox(),ia:()=>add('a'),id:()=>add('d')};
 $('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&nxt[e.target.id]){e.preventDefault();nxt[e.target.id]()}});
 $('in').addEventListener('click',e=>{
   const al=e.target.closest('[data-all]');if(al){const id=al.dataset.all;allOpen.has(id)?allOpen.delete(id):allOpen.add(id);if(listN[id])listN[id].s=1e6;parts();return}
@@ -550,7 +571,7 @@ $('in').addEventListener('click',e=>{
   if(c){
     const k=c.dataset.k,i=+c.dataset.i,D=c.dataset.dm||dm;if(edit?.k!==k||edit.i!==i||D!==dm){if(!flush())return}dm=D;
     edit={k,i,dm};const x=arr(k)[i];
-    if(k==='w'){$('wk').value=x.k;$('wr').value=x.r||'';$('wp').value=x.p||'';$('wx').value=x.x??'';hintNet()}else $(F[k][0]).value=x;
+    if(k==='w'){$('wk').value=x.k;$('wr').value=x.r||'';$('wp').value=x.p||'';$('wq').value=x.q||'';$('wx').value=x.x??'';hintNet()}else $(F[k][0]).value=x;
     parts();ui();$(F[k][0]).focus();$(F[k][0]).select();
   }
   if(r&&edit){
@@ -559,16 +580,16 @@ $('in').addEventListener('click',e=>{
   }
   if(j){
     if(!flush())return;const o=boxes.get(j.dataset.join),b=cur;
-    if(b.w.length&&o.w.length&&o.sm&&b.sm&&(o.sm!==b.sm||o.sk!==b.sk)){$('perr').textContent='These two boxes have a different sang, so they cannot be joined.';return}
+    if(b.w.length&&o.w.length&&o.sm&&b.sm&&(o.sm!==b.sm||sangKg(o)!==sangKg(b))){$('perr').textContent='These two boxes have a different sang, so they cannot be joined.';return}
     const old=JSON.parse(JSON.stringify(o)),moved=JSON.parse(JSON.stringify(b));
-    if(b.sm&&!o.sm){o.sm=b.sm;o.sk=b.sk}
+    if(b.sm&&!o.sm){o.sm=b.sm;o.sk=b.sk;if(b.sc||o.sc){o.sc=b.sc;o.sg=b.sg;o.se=b.se}}
     for(const k of['m','w','a','d','dk','da'])if(b[k]?.length)(o[k]??=[]).push(...b[k]);
     if(b.m.length||b.w.length||b.a.length||b.d.length)o.cm=o.ca=false;
     o.tab=b.tab;if(boxes.has(b.id)){b.del=true;save(b)}save(o);open(o,b.tab==='w'?'wk':F[b.tab][0]);
     toast('Now in the box you chose',()=>{old.t=o.t;save(old);moved.t=b.t;save(moved);open(moved,null)});
   }
 });
-$('ur').onchange=()=>{useR=$('ur').checked;LS.set('sb.useR',useR);if(!useR&&edit?.k!=='w')$('wr').value=$('wp').value=$('wx').value='';parts();$('wk').focus()};
+$('ur').onchange=()=>{useR=$('ur').checked;LS.set('sb.useR',useR);if(!useR&&edit?.k!=='w')$('wr').value=$('wp').value=$('wq').value=$('wx').value='';parts();$('wk').focus()};
 $('tm').onclick=()=>{if(!flush())return;cur.cm=!cur.cm;changed(true)};
 $('ta').onclick=()=>{if(!flush())return;cur.ca=!cur.ca;changed(true)};
 $('del').onclick=()=>{const b=cur;for(const k in F)F[k].forEach(i=>$(i).value='');if(!boxes.has(b.id))return leave();b.del=true;save(b);leave();toast('Box deleted',()=>{b.del=false;save(b);draw()})};
