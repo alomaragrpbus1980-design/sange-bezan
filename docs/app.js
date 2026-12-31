@@ -24,7 +24,9 @@ function terms(s){
 }
 
 const metres=s=>{const t=terms(s);return t&&[...t.m,...t.d.map(x=>-x)]},plus=m=>(m||[]).filter(x=>x>=0),sold=m=>(m||[]).filter(x=>x<0).map(x=>-x);
-const below=(have,off)=>`Only ${f(Math.max(0,r2(have)))} m are here, so you cannot take off ${f(r2(off))}.`;
+// a box or a godam fabric with pc counts pieces: the same numbers and the same price, only another word
+const un=(x,o)=>o?.pc?(Math.abs(x)===1?' piece':' pieces'):' m',qU=(x,o)=>f(x)+un(x,o);
+const below=(have,off,o)=>`Only ${qU(Math.max(0,r2(have)),o)} are here, so you cannot take off ${f(r2(off))}.`;
 
 // ---- calculation
 // what can be on the scale with the fabric: [short name, for one, for more, its weight in the saved weights]
@@ -70,11 +72,11 @@ const rowName=r=>r.n||r.a||(r.d?mon(r.d):'')||'No name';
 const rowsOf=d=>d.k==='final'?[...(d.have||[]),...(d.owe||[])]:d.k==='decor'?[...(d.rows||[]),...(d.offs||[]).map(r=>({...r,a:r.a||'Taken off'}))]:d.k==='share'?(d.rows||[]).map(r=>({...r,a:r.n,n:undefined})):d.rows||[];
 const unit=(d,v)=>v==null?'':d.k==='people'?f(v)+'%':'AED '+f(v);
 const onIt=w=>['r','p','q'].map(k=>w[k]?', '+kinds(w[k],k):'').join('');
-const rollsT=m=>{const g=sold(m),t=runs(plus(m))+' m'+(g.length?g.map(x=>' − '+f(x)).join('')+' m sold':'');const n=plus(m).length;return n>1?(t.length<50?t:f(sum(m))+' m')+' ('+n+' rolls)':t},kgT=w=>f(w.k)+' kg'+onIt(w)+(w.x!=null?', fabric '+f(w.x)+' kg':'');
+const rollsT=(m,o)=>{const g=sold(m),n=plus(m).length,t=runs(plus(m))+un(n===1?plus(m)[0]:2,o)+(g.length?g.map(x=>' − '+f(x)).join('')+(o?.pc?' sold':' m sold'):'');return n>1?(t.length<50?t:qU(sum(m),o))+(o?.pc?'':' ('+n+' rolls)'):t},kgT=w=>f(w.k)+' kg'+onIt(w)+(w.x!=null?', fabric '+f(w.x)+' kg':'');
 const listD=d=>d.k==='list'?LISTS[d.l]:LISTS[d.k]||{f:[['a','Name'],['b','Note'],['d','Date']]};
 // the exact thing, in the words you know it by
 const rowTitle=(r,d)=>isBox(d)?(r.n||'Box without a name')+(r.p!=null?', price '+f(r.p,3):''):r.m?(r.n||'No name')+(r.p?', price '+f(r.p,3):''):listD(d).m?mon(r.d)+(r.a?', '+r.a:''):rowName(r)+(d.k==='final'?(d.owe||[]).some(z=>z.i===r.i)?' (what we owe)':' (what we have)':d.k==='share'?', share of '+d.sy:d.k==='decor'&&r.y?', '+r.y:d.l==='staff'&&r.o?r.v<0?', added to the salary':', took money':d.l==='left'?r.o?', paid to them':', profit of '+r.y:'');
-const rowText=(r,d)=>isBox(d)?[r.m.length?rollsT(r.m):'',r.w.map(kgT).join(' + '),r.a.length?'amount '+r.a.map(x=>f(x)).join(' + '):'','total AED '+f(calc(r).total)].filter(Boolean).join(', '):r.m?(r.m.length?rollsT(r.m)+', ':'')+'total AED '+f(gv(r)):[unit(d,r.o&&r.v<0?-r.v:r.v),...listD(d).f.filter(([k])=>k==='b'||k==='mn'||k==='d'&&!listD(d).m).map(([k,l])=>r[k]?l+' '+r[k]:''),d.l==='staff'&&r.d?dayT(r.d):'',d.l==='staff'&&r.b||''].filter(Boolean).join(', ');
+const rowText=(r,d)=>isBox(d)?[r.m.length?rollsT(r.m,r):'',r.w.map(kgT).join(' + '),r.a.length?'amount '+r.a.map(x=>f(x)).join(' + '):'','total AED '+f(calc(r).total)].filter(Boolean).join(', '):r.m?(r.m.length?rollsT(r.m,r)+', ':'')+'total AED '+f(gv(r)):[unit(d,r.o&&r.v<0?-r.v:r.v),...listD(d).f.filter(([k])=>k==='b'||k==='mn'||k==='d'&&!listD(d).m).map(([k,l])=>r[k]?l+' '+r[k]:''),d.l==='staff'&&r.d?dayT(r.d):'',d.l==='staff'&&r.b||''].filter(Boolean).join(', ');
 // which one of a row of numbers was changed, added or removed
 function partDiff(a,b,name,t){
   a=(a||[]).slice(0,300);b=(b||[]).slice(0,300);const n=a.length,m=b.length,S=(x,y)=>JSON.stringify(x)===JSON.stringify(y),L=Array.from({length:n+1},()=>new Uint16Array(m+1)),out=[];
@@ -89,13 +91,13 @@ function partDiff(a,b,name,t){
 }
 // every field that changed: [name of the field, before, now]
 function rowDiff(o,n,d){
-  const out=[],add=(l,a,b)=>{if((a||'')!==(b||''))out.push([l,a||'empty',b||'empty'])},M=x=>f(x)+' m',P=x=>x==null?'':f(x,3);
+  const out=[],add=(l,a,b)=>{if((a||'')!==(b||''))out.push([l,a||'empty',b||'empty'])},M=x=>qU(x,n),P=x=>x==null?'':f(x,3);
   if(isBox(d)||n.m||o.m){
-    add('Name',o.n,n.n);add('Price',P(o.p),P(n.p));out.push(...partDiff(plus(o.m),plus(n.m),'Roll',M),...partDiff(sold(o.m),sold(n.m),'Sold',M));
+    add('Name',o.n,n.n);add('Price',P(o.p),P(n.p));if(!!o.pc!==!!n.pc)add('Counted in',o.pc?'pieces':'metres',n.pc?'pieces':'metres');out.push(...partDiff(plus(o.m),plus(n.m),n.pc?'Number':'Roll',M),...partDiff(sold(o.m),sold(n.m),'Sold',M));
     if(isBox(d)){out.push(...partDiff(o.w,n.w,'Weighing',kgT).filter(([,x,y])=>x!==y),...partDiff(o.a,n.a,'Amount',x=>'AED '+f(x)),...partDiff(o.d,n.d,'Discount',M),...partDiff(o.dk,n.dk,'Discount',x=>f(x)+' kg'),...partDiff(o.da,n.da,'Discount',x=>'AED '+f(x)));
       {const T=b=>['p','r','q'].filter(z=>b.ew?.[KIND[z][3]]!=null).map(z=>KIND[z][0]+' '+f(b.ew[KIND[z][3]],3)+' kg').join(', ');add('Own weight for this box',T(o),T(n))}add('Sang metres',P(o.sm),P(n.sm));add('Sang kg',P(o.sk),P(n.sk));{const T=b=>b.sc?kinds(b.sc,b.sg)+(b.se!=null?', '+f(b.se,3)+' kg each':''):'';add('On the scale with the sang',T(o),T(n))}
       add('Total','AED '+f(calc(o).total),'AED '+f(calc(n).total));if(!!o.cm!==!!n.cm)out.push([n.cm?'Ticked: metres checked':'Tick taken off: metres checked']);if(!!o.ca!==!!n.ca)out.push([n.ca?'Ticked: amount right':'Tick taken off: amount right'])}
-    else{if(o.m?.length!==n.m?.length||sold(n.m).length)add('All metres',M(gm(o)),M(gm(n)));add('Total','AED '+f(gv(o)),'AED '+f(gv(n)))}
+    else{if(o.m?.length!==n.m?.length||sold(n.m).length)add(n.pc?'All pieces':'All metres',M(gm(o)),M(gm(n)));add('Total','AED '+f(gv(o)),'AED '+f(gv(n)))}
   }else{
     const D=listD(d),lb=k=>D.f.find(z=>z[0]===k)?.[1];
     add(d.k==='final'?'Name of the line':lb('a')||'Name',o.a,n.a);add(d.k==='people'?'Share':n.o?'Amount':D.v||'Amount',unit(d,o.v),unit(d,n.v));if(n.o&&d.l==='staff')add('Note',o.b,n.b);
@@ -258,7 +260,7 @@ SB.keep=()=>ui();
 SB.stop=()=>{ui();clearTimeout(sync.h);clearTimeout(save.h);busy=true;LS.off=true;SB.c.removeAllChannels();if($('dlg').open)$('dlg').close();$('toast').hidden=true}; // the app was opened in another window of this browser
 
 // ---- the things that were changed on two devices
-const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',sc:'Rolls or patti with the sang',sg:'Roll or patti',se:'Weight of one empty',ew:'Own weight for this box',rw:'Weight of a Roll 58″',pw:'Weight of a patti',qw:'Weight of a Roll 44″',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done',mn:'How many months',y:'Year'};
+const VN={n:'Name',a:'Name',p:'Price',m:'Metres',w:'Kg',v:'Amount',d:'Date or discount',b:'Phone or note',dk:'Discount in kg',da:'Discount in AED',sm:'Sang metres',sk:'Sang kg',sc:'Rolls or patti with the sang',sg:'Roll or patti',se:'Weight of one empty',ew:'Own weight for this box',rw:'Weight of a Roll 58″',pw:'Weight of a patti',qw:'Weight of a Roll 44″',cm:'Metres checked',ca:'Amount right',del:'Deleted',how:'Paid by',no:'Cheque number',profit:'Profit',cap:'Money in the shop',logo:'Logo',name:'Shop name',x:'Done',mn:'How many months',y:'Year',pc:'Counted in pieces'};
 const vText=(k,v)=>v==null||v===''||Array.isArray(v)&&!v.length?'empty':v===true?'yes':v===false?'no':hid===3&&['v','cap','profit','da','a'].includes(k)&&(typeof v==='number'||Array.isArray(v))?HID:k==='logo'?'a picture':k==='sg'&&KIND[v]?KIND[v][1]:k==='ew'?['p','r','q'].filter(z=>v[KIND[z][3]]!=null).map(z=>KIND[z][0]+' '+f(v[KIND[z][3]],3)+' kg').join(', ')||'empty':k==='w'&&Array.isArray(v)?v.map(x=>f(net(x))).join(' + '):k==='m'&&Array.isArray(v)?runs(v):Array.isArray(v)?v.map(x=>typeof x==='object'?'…':typeof x==='number'?f(x):x).join(' + '):typeof v==='number'?f(v):String(v);
 const KN={notes:'Notes',set:'Shop name and logo',weights:'Weight of roll and patti',steps:'Steps',people:'Partners'};
 const docName=(id,d)=>!d?'Page':d.k?(KN[d.k]||d.n||d.name||sName(id.replace(/^.*~/,'').replace(/^\d{4}-/,'').replace(/^(share)-\d{4}$/,'$1'))||'Page')+(d.y||d.sy?' '+(d.y||d.sy):''):'Box '+(d.n||'without a name')+(d.y?' '+d.y:'');
@@ -390,8 +392,8 @@ const onlyA=b=>!b.m.length&&!b.w.length&&(b.a.length>0||b.tab==='a');
 const noPrice=b=>!b.p&&!onlyA(b),priceT=b=>onlyA(b)?'Amount':b.p!=null?f(b.p,3):'No price';
 const counts=all=>{const todo=all.filter(b=>!b.ca).length,np=all.filter(noPrice).length;$('cnt').textContent=all.length+(all.length===1?' box':' boxes')+(todo?', '+todo+' not checked':'');$('vnp').textContent='No price'+(np?' ('+np+')':'')};
 function card(b){
-  const c=calc(b),q=b.m.length||b.w.length,parts=[...plus(b.m).map(x=>f(x)),...(b.w.length?[f(sum(b.w.map(net)))+' kg']:[])],gone=sold(b.m),off=[...b.d.map(x=>f(x)+' m'),...(b.dk||[]).map(x=>f(x)+' kg'),...(b.da||[]).map(x=>'AED '+bo(x))];
-  return`<button class="box${cur?.id===b.id?' on':''}" data-id="${esc(b.id)}"><span class="bt"><b dir="auto">${esc(b.n)||'No name'}</b><span class="pr">${priceT(b)}</span></span><span class="ms">${parts.join(' + ')}${gone.length?' − '+gone.map(x=>f(x)).join(' − ')+' sold':''}</span>${off.length?`<span class="off">− ${off.join(' − ')}</span>`:''}<span class="bb"><strong class="${b.ca?'ha':''}">${bo(c.total)}</strong>${q?`<span class="mt${b.cm?' hm':''}">${f(c.met)} m</span>`:''}</span></button>`;
+  const c=calc(b),q=b.m.length||b.w.length,parts=[...plus(b.m).map(x=>f(x)),...(b.w.length?[f(sum(b.w.map(net)))+' kg']:[])],gone=sold(b.m),off=[...b.d.map(x=>qU(x,b)),...(b.dk||[]).map(x=>f(x)+' kg'),...(b.da||[]).map(x=>'AED '+bo(x))];
+  return`<button class="box${cur?.id===b.id?' on':''}" data-id="${esc(b.id)}"><span class="bt"><b dir="auto">${esc(b.n)||'No name'}</b><span class="pr">${priceT(b)}</span></span><span class="ms">${parts.join(' + ')}${gone.length?' − '+gone.map(x=>f(x)).join(' − ')+' sold':''}</span>${off.length?`<span class="off">− ${off.join(' − ')}</span>`:''}<span class="bb"><strong class="${b.ca?'ha':''}">${bo(c.total)}</strong>${q?`<span class="mt${b.cm?' hm':''}">${qU(c.met,b)}</span>`:''}</span></button>`;
 }
 function found(){
   const q=$('q').value.trim(),v=num(q),ql=clean(q).toLowerCase(),qn=q.toLowerCase();let a=live();
@@ -431,7 +433,8 @@ function clearFields(){$('sgm').hidden=true;$('sgb').setAttribute('aria-expanded
 function put(i,v){if(document.activeElement!==$(i))$(i).value=v??''}
 function fill(){
   put('n',cur.n);put('p',cur.p);put('sm',cur.sm);put('sk',cur.sk);put('rw',wv('rw'));put('pwt',wv('pw'));put('qwt',wv('qw'));put('sc',cur.sc);
-  document.querySelectorAll('#tabs [data-t]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.t===cur.tab));
+  document.querySelectorAll('#tabs [data-t]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.t===(cur.tab==='m'&&cur.pc?'c':cur.tab)));
+  $('imu').textContent=cur.pc?'How many pieces':'Metres';$('dmu').textContent=cur.pc?'From pieces':'From metres';$('tm').textContent=cur.pc?'Pieces checked':'Metres checked';$('imn').textContent=cur.pc?'The price is for one piece. Sold some? Write it with a minus, like −3.':'Sold some of it? Write it with a minus, like −11. It only lowers the metres and is not a discount.';
   $('pm').hidden=cur.tab!=='m';$('pw').hidden=cur.tab!=='w';$('pa').hidden=cur.tab!=='a';
   $('p').closest('label').hidden=cur.tab==='a'; // the amount is already the total. A price typed before stays in the box.
   parts();
@@ -439,17 +442,17 @@ function fill(){
 function parts(){
   const b=cur,c=calc(b),chip=(k,a,t)=>a.map((x,i)=>`<button data-k="${k}" data-i="${i}" class="${edit?.k===k&&edit.i===i?'ed1':''}">${t(x)}</button>`).join('');
   $('cm').innerHTML=chip('m',b.m,x=>x<0?`− ${f(-x)} sold`:f(x));$('ca').innerHTML=chip('a',b.a,x=>bo(x));if(dm==='dk'&&!b.w.length)dm='d';
-  $('cd').innerHTML=[['d',' m'],['dk',' kg'],['da',' AED']].map(([D,u])=>(b[D]||[]).map((x,i)=>`<button data-k="d" data-dm="${D}" data-i="${i}" class="${edit?.k==='d'&&dm===D&&edit.i===i?'ed1':''}">− ${D==='da'?bo(x):f(x)}${u}</button>`).join('')).join('');
+  $('cd').innerHTML=[['d',b.pc?' pieces':' m'],['dk',' kg'],['da',' AED']].map(([D,u])=>(b[D]||[]).map((x,i)=>`<button data-k="d" data-dm="${D}" data-i="${i}" class="${edit?.k==='d'&&dm===D&&edit.i===i?'ed1':''}">− ${D==='da'?bo(x):f(x)}${u}</button>`).join('')).join('');
   document.querySelectorAll('[data-dm2]').forEach(e=>{e.setAttribute('aria-pressed',e.dataset.dm2===dm);e.hidden=e.dataset.dm2==='dk'&&!b.w.length});
   const rOn=useR||edit?.k==='w'&&(b.w[edit.i]?.r||b.w[edit.i]?.p||b.w[edit.i]?.q||b.w[edit.i]?.x!=null);$('ur').checked=useR;document.querySelectorAll('.ro').forEach(e=>e.hidden=!rOn);$('pw').classList.toggle('slim',!rOn);if(rOn)cntUp();sangUp();
   $('cw').innerHTML=chip('w',b.w,w=>`<span>${f(w.k)} kg${onIt(w)}</span><strong>${f(net(w))} kg</strong>`);
   $('wn').textContent=b.w.length?(c.wm?`${c.dk?f(c.kg+c.dk)+' − '+f(c.dk)+' = ':''}${f(c.kg)} kg ÷ ${f(sangKg(b),3)} × ${f(b.sm)} = ${f(c.wm)} metres`:`${f(c.kg)} kg. ${b.sm>0&&b.sk>0?'The sang needs the weight of one empty '+KIND[b.sg]?.[1]+'.':'Type the sang to get the metres.'}`):'Sang is the sample roll: how many metres, and how many kg it weighs.';
-  const S1=sum(sold(b.m));$('calc').innerHTML=(b.m.length||b.w.length||b.d.length?`<span class="${b.cm?'hm':''}">${c.off||S1?f(c.gross+S1)+(S1?' − '+f(S1)+' sold':'')+(c.off?' − '+f(c.off):'')+' = ':''}${f(c.met)} m</span><span>× ${f(b.p||0,3)}${b.a.length?' + '+bo(c.amt):''}${c.da?' − '+bo(c.da):''} =</span>`:c.da?`<span>${bo(c.amt)} − ${bo(c.da)} =</span>`:'')+`<strong class="${b.ca?'ha':''}">${bo(c.total)}</strong>`;
-  const ro=plus(b.m).length+sum(b.w.map(w=>w.r+(w.q||0)));$('calc').innerHTML+=ro>1?`<small>${f(ro)} rolls</small>`:'';
-  $('ed').textContent=c.met<0||c.kg<0||c.total<0?c.gross<0?'More metres are sold than what is in this box. Check the minus numbers.':'The discount is more than what is in this box.':'';
+  const S1=sum(sold(b.m));$('calc').innerHTML=(b.m.length||b.w.length||b.d.length?`<span class="${b.cm?'hm':''}">${c.off||S1?f(c.gross+S1)+(S1?' − '+f(S1)+' sold':'')+(c.off?' − '+f(c.off):'')+' = ':''}${qU(c.met,b)}</span><span>× ${f(b.p||0,3)}${b.a.length?' + '+bo(c.amt):''}${c.da?' − '+bo(c.da):''} =</span>`:c.da?`<span>${bo(c.amt)} − ${bo(c.da)} =</span>`:'')+`<strong class="${b.ca?'ha':''}">${bo(c.total)}</strong>`;
+  const ro=(b.pc?0:plus(b.m).length)+sum(b.w.map(w=>w.r+(w.q||0)));$('calc').innerHTML+=ro>1?`<small>${f(ro)} rolls</small>`:'';
+  $('ed').textContent=c.met<0||c.kg<0||c.total<0?c.gross<0?`More ${b.pc?'pieces':'metres'} are sold than what is in this box. Check the minus numbers.`:'The discount is more than what is in this box.':'';
   $('tm').setAttribute('aria-pressed',b.cm);$('ta').setAttribute('aria-pressed',b.ca);
   for(const k in F){const on=edit?.k===k;document.querySelector(`[data-rem="${k}"]`).hidden=!on;document.querySelector(`[data-add="${k}"]`).textContent=on?'Save':k==='d'?'Take off':'Add'}
-  longList('cm',b.m.length,plus(b.m).length+(plus(b.m).length===1?' roll, ':' rolls, ')+f(sum(b.m))+' m',8);
+  longList('cm',b.m.length,b.pc?plus(b.m).length+' numbers, '+qU(sum(b.m),b):plus(b.m).length+(plus(b.m).length===1?' roll, ':' rolls, ')+f(sum(b.m))+' m',8);
   longList('cw',b.w.length,b.w.length+' weighings, '+f(sum(b.w.map(net)))+' kg',3);longList('ca',b.a.length,b.a.length+' amounts, AED '+bo(sum(b.a)),6);longList('cd',$('cd').children.length,$('cd').children.length+' discounts',6);
   other();same();
 }
@@ -480,15 +483,15 @@ function room(){
 (window.visualViewport||window).addEventListener('resize',()=>{room();if(cur)sight()});
 // what this box has under the other two buttons, so nothing seems gone
 function other(){
-  const b=cur,L=[['m',b.m.length&&'Metres: '+runs(b.m)],['w',b.w.length&&'Kg: '+b.w.map(w=>f(net(w))).join(' + ')],['a',b.a.length&&'Whole amount: '+b.a.map(x=>bo(x)).join(' + ')]].filter(([k,t])=>t&&k!==b.tab);
-  $('oth').hidden=!L.length;$('oth').innerHTML=L.map(([k,t])=>`<button data-t="${k}"><small>Also in this box</small><span>${t}</span></button>`).join('');
+  const b=cur,L=[['m',b.m.length&&(b.pc?'Pieces: ':'Metres: ')+runs(b.m)],['w',b.w.length&&'Kg: '+b.w.map(w=>f(net(w))).join(' + ')],['a',b.a.length&&'Whole amount: '+b.a.map(x=>bo(x)).join(' + ')]].filter(([k,t])=>t&&k!==b.tab);
+  $('oth').hidden=!L.length;$('oth').innerHTML=L.map(([k,t])=>`<button data-t="${k==='m'&&b.pc?'c':k}"><small>Also in this box</small><span>${t}</span></button>`).join('');
 }
 let sameO=null; // the box whose list of same prices is open
 function same(){
-  const s=cur.p==null||cur.tab==='a'?[]:live().filter(x=>x.id!==cur.id&&x.p===cur.p),el=$('same');
+  const s=cur.p==null||cur.tab==='a'?[]:live().filter(x=>x.id!==cur.id&&x.p===cur.p&&(!!x.pc===!!cur.pc||!x.m.length&&!x.w.length)),el=$('same');
   el.hidden=!s.length||Date.now()-cur.c>36e5;
   if(el.hidden)return;const on=sameO===cur.id;
-  el.innerHTML=`<button type="button" class="smh" data-same aria-expanded="${on}"><span>Price ${f(cur.p,3)} already has ${s.length===1?'a box':s.length+' boxes'}</span>${ico('M6 9l6 6 6-6')}</button>${on?`<p>Tap a box to add this one to it.</p><div class="sml">${s.map(x=>`<button data-join="${esc(x.id)}"><bdi>${esc(x.n)||'No name'}</bdi>, ${f(calc(x).met)} m</button>`).join('')}</div>`:''}`;
+  el.innerHTML=`<button type="button" class="smh" data-same aria-expanded="${on}"><span>Price ${f(cur.p,3)} already has ${s.length===1?'a box':s.length+' boxes'}</span>${ico('M6 9l6 6 6-6')}</button>${on?`<p>Tap a box to add this one to it.</p><div class="sml">${s.map(x=>`<button data-join="${esc(x.id)}"><bdi>${esc(x.n)||'No name'}</bdi>, ${qU(calc(x).met,x)}</button>`).join('')}</div>`:''}`;
 }
 // the small box beside Sang kg
 const kindOf=b=>b.sc&&KIND[b.sg]?b.sg:LS.get('sb.sg','p');
@@ -521,8 +524,8 @@ function add(k,quiet){ // returns false when what is typed cannot be used
     if(w.x==null&&w.k-tare(w)<0)return err('The rolls and patti weigh more than the total kg.');
     if(edit?.k===k)cur.w[edit.i]=w;else cur.w.push(w);
   }else if(k==='m'){
-    const t=metres($('im').value);if(!t||edit?.k===k&&t.length!==1)return err('Use a number, like 12 or 8.5. For sold metres write −11.');
-    const M=[...cur.m];edit?.k===k?M.splice(edit.i,1,...t):M.push(...t);const c=calc(cur);if(sold(t).length&&r2(sum(M)+c.wm)<0)return err(below(sum(plus(M))-sum(sold(M))+sum(sold(t))+c.wm,sum(sold(t))));cur.m=M;
+    const t=metres($('im').value);if(!t||edit?.k===k&&t.length!==1)return err(cur.pc?'Use a number, like 20. For sold pieces write −3.':'Use a number, like 12 or 8.5. For sold metres write −11.');
+    const M=[...cur.m];edit?.k===k?M.splice(edit.i,1,...t):M.push(...t);const c=calc(cur);if(sold(t).length&&r2(sum(M)+c.wm)<0)return err(below(sum(plus(M))-sum(sold(M))+sum(sold(t))+c.wm,sum(sold(t)),cur));cur.m=M;
   }else if(edit?.k===k){const v=num($(F[k][0]).value);if(!(v>0))return err('Use a number, like 12 or 8.5.');arr(k)[edit.i]=v}
   else{
     const t=terms($(F[k][0]).value);if(!t||t.d.length)return err('Use a number, like 12 or 8.5.');
@@ -533,7 +536,7 @@ function add(k,quiet){ // returns false when what is typed cannot be used
 }
 function flush(){for(const k in F)if(!add(k,true)){if(k!=='d'&&cur.tab!==k){cur.tab=k;fill()}$(F[k][0]).focus();return false}return true}
 function close(){tickFor(cur);flushLive();cur=null;edit=null;$('app').classList.remove('open');ui();draw()}
-const fresh=o=>{const b=blank({tab:cur?.tab??LS.get('sb.tab','m'),...o});if(b.tab==='a'&&o?.p!=null)b.tab='m';open(b,o?.p!=null&&!o.n?'n':o?.n?(b.tab==='a'?'ia':'p'):'n')};
+const fresh=o=>{const t0=cur?cur.pc&&cur.tab==='m'?'c':cur.tab:LS.get('sb.tab','m'),b=blank({tab:t0==='c'?'m':t0,...(t0==='c'&&!o?.tab?{pc:1}:{}),...o});if(b.tab==='a'&&o?.p!=null)b.tab='m';open(b,o?.p!=null&&!o.n?'n':o?.n?(b.tab==='a'?'ia':'p'):'n')};
 let undoF=null;
 function toast(t,fn){$('tt').textContent=t;undoF=fn;$('undo').hidden=!fn;$('toast').hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>$('toast').hidden=true,7000)}
 
@@ -591,7 +594,12 @@ $('in').addEventListener('click',e=>{
   const al=e.target.closest('[data-all]');if(al){const id=al.dataset.all;allOpen.has(id)?allOpen.delete(id):allOpen.add(id);if(listN[id])listN[id].s=1e6;parts();return}
   if(e.target.closest('[data-same]')){sameO=sameO===cur.id?null:cur.id;same();$('same').querySelector('[data-same]').focus({preventScroll:true});return}
   const g=s=>e.target.closest(s),t=g('[data-t]'),a=g('[data-add]'),r=g('[data-rem]'),c=g('[data-k]'),j=g('[data-join]');
-  if(t){if(!flush())return;const was=cur.tab;cur.tab=t.dataset.t;LS.set('sb.tab',cur.tab);if(cur.tab==='a'&&onlyA(cur))dm='da';else if(was==='a'&&cur.tab!=='a')dm='d';if(used(cur)){save(cur);patch(cur)}fill();if(cur[cur.tab].length&&matchMedia('(pointer:coarse)').matches)document.activeElement.blur();else{$(cur.tab==='w'&&!cur.sm?'sm':F[cur.tab][0]).focus();sight()}}
+  if(t){if(!flush())return;const was=cur.tab,b=cur;let k=t.dataset.t;
+    if(k==='m'||k==='c'){const pc=k==='c'?1:0;k='m';if(pc!==(b.pc||0)){ // the numbers and the price stay as they are
+      if(pc&&b.w.length)return toast('This box also has kg, so it cannot be in pieces. Make a new box for the pieces.');const had=b.m.length;b.pc=pc;
+      if(had)toast(`Now ${qU(calc(b).met,b)}. The price and the total are the same.`,()=>{b.pc=pc?0:1;save(b);if(cur===b)fill();draw()})}}
+    else if(k==='w'&&b.pc){if(b.m.length)return toast('This box is in pieces. For kg make a new box, or tap Metres first.');b.pc=0}
+    cur.tab=k;LS.set('sb.tab',t.dataset.t);if(cur.tab==='a'&&onlyA(cur))dm='da';else if(was==='a'&&cur.tab!=='a')dm='d';if(used(cur)){save(cur);patch(cur)}fill();if(cur[cur.tab].length&&matchMedia('(pointer:coarse)').matches)document.activeElement.blur();else{$(cur.tab==='w'&&!cur.sm?'sm':F[cur.tab][0]).focus();sight()}}
   if(a)add(a.dataset.add);
   const d2=g('[data-dm2]');if(d2){if(!add('d',true))return;dm=d2.dataset.dm2;parts();$('id').focus()}
   if(c){
@@ -606,10 +614,11 @@ $('in').addEventListener('click',e=>{
   }
   if(j){
     if(!flush())return;const o=boxes.get(j.dataset.join),b=cur;
+    if(!!b.pc!==!!o.pc&&(o.m.length||o.w.length)){$('perr').textContent='One is in pieces and the other is not, so they cannot be joined.';return}
     if(b.w.length&&o.w.length&&o.sm&&b.sm&&(o.sm!==b.sm||sangKg(o)!==sangKg(b))){$('perr').textContent='These two boxes have a different sang, so they cannot be joined.';return}
     const old=JSON.parse(JSON.stringify(o)),moved=JSON.parse(JSON.stringify(b));
     if(b.sm&&!o.sm){o.sm=b.sm;o.sk=b.sk;if(b.sc||o.sc){o.sc=b.sc;o.sg=b.sg;o.se=b.se}}
-    for(const k of['m','w','a','d','dk','da'])if(b[k]?.length)(o[k]??=[]).push(...b[k]);
+    if(!o.m.length&&!o.w.length&&b.pc)o.pc=1;for(const k of['m','w','a','d','dk','da'])if(b[k]?.length)(o[k]??=[]).push(...b[k]);
     if(b.m.length||b.w.length||b.a.length||b.d.length)o.cm=o.ca=false;
     o.tab=b.tab;if(boxes.has(b.id)){b.del=true;save(b)}save(o);open(o,b.tab==='w'?'wk':F[b.tab][0]);
     toast('Now in the box you chose',()=>{old.t=o.t;save(old);moved.t=b.t;save(moved);open(moved,null)});
@@ -667,7 +676,7 @@ STEP.rolls=['Rolls and weight','How many rolls, their kg, with and without them'
 STEP.notes=['Notes','Write anything now, finish it later','','M5 3h10l4 4v14H5zM15 3v4h4M8 11h8M8 14.500h8M8 18h5'];
 STEP.back=['Get back lost data','Deleted things, earlier versions, a whole earlier day','','M4 5v5h5M4.500 10A8 8 0 1 1 4 13M12 8v4.500l3 2'];
 const BASE=['shop','godams','cash','customers','workers','partners','bills','cheques','bank','expenses','rent','staff','left','decor','assets'],AFTER=['final','share'],PROF=['profile','people','history','assets','decor','back'];
-const TT={prices:'Price list',notes:'Notes',rolls:'Rolls and weight',fabric:'Fabric list',discounts:'Discount list',count:'Checklist',discx:'Other discounts'};
+const TT={pieces:'Metres or pieces',prices:'Price list',notes:'Notes',rolls:'Rolls and weight',fabric:'Fabric list',discounts:'Discount list',count:'Checklist',discx:'Other discounts'};
 const FOLDER='M3 6h7l2 2h9v11H3z',CAL='M4 5h16v15H4zM4 10h16M8 3v4M16 3v4';
 const ico=p=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
 const HAVE=[['Bank balance','bank'],['Cash','cash'],['Fabric in shop and godams','fabric'],['Customers who owe us','customers'],['Workers who owe us','workers'],['Taken by partners','partners'],['Rent paid ahead'],['Decor paid','decor:paid']];
@@ -727,7 +736,7 @@ const resLeft=()=>{const F=final();return RL.filter(([k,s,,re])=>{const t=srcT(s
 const lv=r=>isAuto(r.s)?srcT(r.s):r.v||0;
 const final=()=>get(Y+'-final',{k:'final',have:HAVE.map(([a,s],i)=>({i:'h'+i,a,s:s||null,v:null})),owe:OWE.map(([a,s],i)=>({i:'o'+i,a,s:s||null,v:null}))});
 const fT=d=>{const h=r2(sum(d.have.map(lv))),o=r2(sum(d.owe.map(lv)));return{h,o,r:r2(h-o)}};
-const boxOff=()=>live().filter(hasOff).sort((a,b)=>a.c-b.c).map(b=>{const c=calc(b);return[b.n||'No name',c.offM||null,c.offM?b.p||0:null,c.dv]});
+const boxOff=()=>live().filter(hasOff).sort((a,b)=>a.c-b.c).map(b=>{const c=calc(b);return[b.n||'No name',c.offM?b.pc?qU(c.offM,b):c.offM:null,c.offM?b.p||0:null,c.dv]});
 const discRows=()=>[...list('discx').rows.map(r=>[r.a||'Reduced invoice',null,null,r.v||0]),...boxOff()];
 const setD=(x=FI)=>boxes.get(pre(x)+'settings')||{id:pre(x)+'settings',k:'set',t:0,name:'',logo:'',...(x==='main'?{}:{f:x})};
 const files=()=>[{id:'main',n:setD('main').file||'Sange bezan'},...[...boxes.values()].filter(d=>d.k==='file'&&!d.del).sort((a,b)=>a.c-b.c)];
@@ -749,7 +758,7 @@ const shown=()=>stepD().rows.filter(r=>!r.h&&!AFTER.includes(r.i));
 let ed2=null,pend=[],god=null,gq='',half={},calcO=false,cg='m',cOrd=false;
 const TOP=['home','steps','edit','profile'],TABS=['count','shop','godams','fabric','prices','discounts','rolls'],TABN={count:'Checklist',shop:'Boxes',godams:'Godam',fabric:'Fabric list',prices:'Price list',discounts:'Discounts',rolls:'Rolls'};
 let inYr=true;const yrP=p=>inYr&&(p==='decor'||p==='assets')&&years().length>0; // opened as a step of the year
-const parent=p=>yrP(p)?'steps':isE(p)?'staff':p==='home'?null:p==='steps'||p==='profile'?'home':p.startsWith('h-')?'history':isPt(p)?'people':isP(p)?'profile':'steps';
+const parent=p=>yrP(p)?'steps':p==='pieces'?'shop':isE(p)?'staff':p==='home'?null:p==='steps'||p==='profile'?'home':p.startsWith('h-')?'history':isPt(p)?'people':isP(p)?'profile':'steps';
 const pName=p=>p==='home'?'Sange bezan':p==='steps'?'Year '+Y:sName(p);
 const eyes=()=>{const A=$('app').classList;A.toggle('hid',hid>0);A.toggle('hid1',!!(hid&1));A.toggle('hid2',!!(hid&2));A.toggle('hid3',hid===3);for(const b of document.querySelectorAll('[data-a=eye]')){const t=hid?'Hidden':'Hide';b.title='Hide amounts';b.setAttribute('aria-label','Hide amounts. Now: '+EYE[hid][0]);const s=b.querySelector('span');if(s)s.textContent=t}};
 const EYE=[['Show everything','All amounts can be seen'],['Hide the main amount','Only the big total on top'],['Hide the box amounts','Every box and godam fabric'],['Hide every amount','Totals, boxes, cash, customers and all other pages']];
@@ -764,14 +773,14 @@ const sdTop=()=>`<div class="sdt"><button data-a="side" title="Close the menu" a
 const tabsH=()=>`<div class="stabs">${TABS.map(t=>`<button data-tab="${t}" aria-pressed="${t===page}">${TABN[t]}</button>`).join('')}</div>`;
 const nb=b=>{const n=notes().rows.filter(r=>!r.x&&r.a.trim()).length;return n?b('notes').replace('</button>',`<i class="nbn">${n}</i></button>`):b('notes')};
 const shell=()=>{
-  const A=$('app').classList;A.toggle('shopon',page==='shop');A.toggle('topon',TOP.includes(page));A.toggle('home',page==='home');A.toggle('notot',['steps','edit','count','profile','prices','notes'].includes(page)||locked());
+  const A=$('app').classList;A.toggle('shopon',page==='shop');A.toggle('topon',TOP.includes(page));A.toggle('home',page==='home');A.toggle('notot',['steps','edit','count','profile','prices','notes','pieces'].includes(page)||locked());
   if(page!=='home')$('up').innerHTML=`<span aria-hidden="true">‹</span> <bdi>${esc(pName(parent(page)))}</bdi>`;
   $('stabs').innerHTML=page==='shop'?tabsH():'';
-  if(TOP.includes(page))return;const at=TABS.includes(page)?'shop':isE(page)?'staff':page,b=k=>`<button data-go="${esc(k)}"${at===k?' aria-current="page"':''}>${sIcon(k)}<bdi>${esc(sName(k))}</bdi></button>`;
+  if(TOP.includes(page))return;const at=TABS.includes(page)||page==='pieces'?'shop':isE(page)?'staff':page,b=k=>`<button data-go="${esc(k)}"${at===k?' aria-current="page"':''}>${sIcon(k)}<bdi>${esc(sName(k))}</bdi></button>`;
   if(isP(page)&&!yrP(page)){const h=page.startsWith('h-')?'history':isPt(page)?'people':page;$('side').innerHTML=`${sdTop()}<h2>Shop profile</h2><p><bdi>${esc(setD().name)}</bdi></p>`+PROF.map(k=>`<button data-go="${k}"${h===k?' aria-current="page"':''}>${sIcon(k)}<bdi>${esc(sName(k))}</bdi></button>`).join('')+(years().length?'<hr>'+nb(b):'');return}
   $('side').innerHTML=`${sdTop()}<h2>Sange bezan</h2><p>Year ${Y}</p>${shown().filter(inShop).map(r=>b(r.i)).join('')}<hr>${AFTER.map(b).join('')}<hr>${nb(b)}${b('profile')}`;
 };
-const PG={back:backH,home:homeH,people:peopleH,profile:profileH,history:histH,share:shareH,steps:stepsH,edit:editH,count:countH,fabric:tableH,discounts:tableH,rent:rentH,staff:staffH,left:leftH,rolls:rollsH,prices:pricesH,notes:notesH,godams:godH,final:finH,decor:decH,bank:listH};
+const PG={back:backH,home:homeH,people:peopleH,profile:profileH,history:histH,share:shareH,steps:stepsH,edit:editH,count:countH,fabric:tableH,discounts:tableH,rent:rentH,staff:staffH,left:leftH,rolls:rollsH,prices:pricesH,notes:notesH,pieces:piecesH,godams:godH,final:finH,decor:decH,bank:listH};
 const tabSee=()=>{for(const b of document.querySelectorAll('.stabs'))if(b.offsetWidth&&b.scrollWidth>b.clientWidth){const a=b.querySelector('[aria-pressed=true]');if(a)b.scrollLeft=a.offsetLeft-b.offsetLeft-(b.clientWidth-a.offsetWidth)/2}};
 function render(){
   if(drag){drag.late=true;return}
@@ -787,14 +796,14 @@ const here=()=>decodeURIComponent(location.hash.slice(1))||'home';
 function route(){
   clearTimeout(up.h);
   let p=here();const box=p==='box';if(box)p='shop';
-  if(!(TOP.includes(p)||TABS.includes(p)||AFTER.includes(p)||BASE.includes(p)||p==='notes'||isP(p)||isPt(p)||isE(p)||p.startsWith('x-')&&boxes.has(p.slice(2))))p='home';
+  if(!(TOP.includes(p)||TABS.includes(p)||AFTER.includes(p)||BASE.includes(p)||p==='notes'||p==='pieces'||isP(p)||isPt(p)||isE(p)||p.startsWith('x-')&&boxes.has(p.slice(2))))p='home';
   if(isPt(p)&&!ptn(p))p='people';if(isE(p)&&years().includes(Y)&&!emp(p))p='staff';
   if(p!=='home'&&!isP(p)&&!years().includes(Y))p='home';
   if(!box&&cur){if(!flush()){history.pushState(null,'','#box');return}close()}
   if(box&&!cur)history.replaceState(null,'','#shop');
   const id=box&&cur?'box':p;if(trail.at(-2)===id)trail.pop();else if(trail.at(-1)!==id)trail.push(id);
   if(!isPriv(p))openP=false;
-  if(p!==page){flushLive(cur?.id);lkPass=false;ed2=null;pend=[];gq='';calcO=false;cOrd=false}
+  if(p!==page){flushLive(cur?.id);lkPass=false;ed2=null;pend=[];gq='';pcK='';calcO=false;cOrd=false}
   const moved=p!==page;if(moved&&(p==='decor'||p==='assets'))inYr=!(page==='profile'||isP(page)&&!yrP(page));page=p;if(moved)render.p='';render();if(moved||route.n===undefined)draftIn();route.n=1;const q=after;after=null;q?.();
 }
 const go=p=>{if(here()===p)route();else location.hash=p==='home'?'':p};
@@ -894,7 +903,7 @@ const chT=(e,max=99)=>{const c=e.c||[];return`<b class="w${e.w}">${WT[e.w]}: <bd
 const chG=e=>{const g=e.g&&boxes.get(e.g);return g&&!e.w.startsWith('g')?'Godam '+esc(g.n)+', ':''};
 // the last change sits in the top bar, so the page keeps its room. On a narrow bar only the clock shows.
 function lastUp(){
-  const b=$('lastb'),e=locked()||TOP.includes(page)||['count','fabric','prices','rolls','notes','history','back'].includes(page)||isPt(page)||isE(page)?null:changes()[0];b.hidden=!e;if(!e)return;
+  const b=$('lastb'),e=locked()||TOP.includes(page)||['count','fabric','prices','rolls','notes','pieces','history','back'].includes(page)||isPt(page)||isE(page)?null:changes()[0];b.hidden=!e;if(!e)return;
   const c=e.c?.[0],x=e.x||(c?c[0]+(c[1]==null?'':': '+(c[2]==null?c[1]:c[1]+' → '+c[2]))+(e.c.length>1?', and '+(e.c.length-1)+' more':''):'');
   b.innerHTML=`${ico(STEP.back[3])}<span><b class="w${e.w}">${WT[e.w]}: <bdi>${esc(e.n.replace(/, price [\d.,]+$/,''))}</bdi></b><small>${chG(e)}${agoT(e.at)}${x?' · <bdi>'+esc(hm(x))+'</bdi>':''}</small></span>`;b.title='Last changes';b.setAttribute('aria-label','Last changes. '+WT[e.w]+': '+e.n);
 }
@@ -929,7 +938,7 @@ function bankH(d){
   return d.rows.length?d.rows.map(r=>`<section class="bk"><div><button class="nm t" data-r="${esc(r.i)}"><bdi>${esc(r.a)||'No name'}</bdi><small>Change name or balance</small></button><b>${lo(r.v)}</b></div>${filesH(r.files,'bank:'+r.i,'Upload statement')}</section>`).join(''):`<div class="empty"><h2>Add your first bank</h2><p>Write the bank name and the closing balance, then press Add. After that you can upload its statement as PDF, Excel or a photo.</p></div>`;
 }
 function tableH(){
-  const tb=(H,R,c)=>`<table class="c${H.length}"><thead><tr>${H.map(h=>`<th class="${c}">${h}</th>`).join('')}</tr></thead><tbody>${R.map(r=>`<tr>${r.map((c,i)=>`<td>${i?c==null?'':i===r.length-1?bo(c):f(c,3):`<bdi>${esc(c)}</bdi>`}</td>`).join('')}</tr>`).join('')}</tbody></table>`,x=tables(page)[0];
+  const tb=(H,R,c)=>`<table class="c${H.length}"><thead><tr>${H.map(h=>`<th class="${c}">${h}</th>`).join('')}</tr></thead><tbody>${R.map(r=>`<tr>${r.map((c,i)=>`<td>${i?c==null?'':i===r.length-1?bo(c):typeof c==='string'?esc(c):f(c,3):`<bdi>${esc(c)}</bdi>`}</td>`).join('')}</tr>`).join('')}</tbody></table>`,x=tables(page)[0];
   if(page==='fabric')return tabsH()+head(x.t,x.v)+`<div class="scroll">${x.rows.length?tb(x.head,x.rows,'b'):'<div class="empty"><h2>Nothing here yet</h2><p>Your fabric boxes show here.</p></div>'}</div>`;
   const d=list('discx'),B=boxOff();
   return tabsH()+head(x.t,x.v)+`<div class="scroll"><p class="note tip">This list is for information. The fabric discounts are already out of the box totals.</p>
@@ -997,11 +1006,11 @@ function godH(){
   const v=num(gq),q=gq.toLowerCase(),rs=g.rows.filter(r=>!q||r.n.toLowerCase().includes(q)||r.p===v);
   return tabsH()+head(sName('godams'),godT())+`<div class="tabsg">${all.map(x=>`<button data-g="${esc(x.id)}" aria-pressed="${x===g}"><bdi>${esc(x.n)}</bdi></button>`).join('')}<button data-a="gnew">New godam</button></div><div class="scroll">
   <div class="pad"><h2><bdi>${esc(g.n)}</bdi>: ${mo(gsum(g))}</h2><div class="acts"><button class="sec" data-a="gimp">Bring in Excel or PDF</button><button class="sec" data-a="gren">Rename</button><button class="del" data-a="gdel">Delete godam</button></div></div>
-  <form class="form" id="gf"><label>Fabric name<input id="g_n" data-keep dir="auto" autocomplete="off" enterkeyhint="next" value="${esc(e?.n||'')}"></label><label>Price<input id="g_p" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${e?.p??''}"></label><fieldset class="rolls${gAll?' full':''}"><legend>Metres of each roll <b id="gtot"></b></legend>${[...Array(gn)].map((_,n)=>`<label><span>${n+1}</span><input id="g_r${n}" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="Roll ${n+1}" value="${pend[n]??''}"></label>`).join('')}</fieldset><div class="btns"><button class="pri">${e?'Save':'Add fabric'}</button><button type="button" class="sec minus" data-minus="g">− Sold</button><button type="button" class="sec" data-a="groll">More rolls</button>${gn>16?`<button type="button" class="sec rall" data-a="gall">${gAll?'Make it small':'Show all rolls'}</button>`:''}${e?'<button type="button" class="sec" data-a="gcan">Cancel</button><button type="button" class="rem" data-a="grem">Remove fabric</button>':''}</div><p class="err" id="gerr"></p></form>
-  ${searchH(g.rows.length)}${rs.length?`<p class="note tip">Tap a fabric to change its rolls.</p><table class="c4"><thead><tr><th class="b">Fabric</th><th class="b rc">Rolls</th><th class="b">Price</th><th class="b">Metres</th><th class="b">AED</th></tr></thead><tbody>${rs.map(r=>`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}"><td><button class="nm"><bdi>${esc(r.n)}</bdi></button>${r.m.length>1?`<small class="rs">${runs(r.m,' rolls')}</small>`:''}</td><td class="rc">${r.m.length>1?runs(r.m,' rolls'):r.m.length?'1 roll':''}</td><td>${f(r.p||0,3)}</td><td>${f(gm(r))}</td><td>${bo(gv(r))}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><p>${q?'Nothing found.':'No fabric in this godam yet.'}</p></div>`}</div>`;
+  <form class="form" id="gf"><label>Fabric name<input id="g_n" data-keep dir="auto" autocomplete="off" enterkeyhint="next" value="${esc(e?.n||'')}"></label><label>Price<input id="g_p" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${e?.p??''}"></label><div class="tabs two2t gu"><button type="button" data-a="gu" data-k="0" aria-pressed="${!gPc}">Metres</button><button type="button" data-a="gu" data-k="1" aria-pressed="${gPc}">Pieces</button></div><fieldset class="rolls${gAll?' full':''}"><legend>${gPc?'How many pieces':'Metres of each roll'} <b id="gtot"></b></legend>${[...Array(gn)].map((_,n)=>`<label><span>${n+1}</span><input id="g_r${n}" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="Roll ${n+1}" value="${pend[n]??''}"></label>`).join('')}</fieldset><div class="btns"><button class="pri">${e?'Save':'Add fabric'}</button><button type="button" class="sec minus" data-minus="g">− Sold</button><button type="button" class="sec" data-a="groll">More rolls</button>${gn>16?`<button type="button" class="sec rall" data-a="gall">${gAll?'Make it small':'Show all rolls'}</button>`:''}${e?'<button type="button" class="sec" data-a="gcan">Cancel</button><button type="button" class="rem" data-a="grem">Remove fabric</button>':''}</div><p class="err" id="gerr"></p></form>
+  ${searchH(g.rows.length)}${rs.length?`<p class="note tip">Tap a fabric to change its rolls.</p><table class="c4"><thead><tr><th class="b">Fabric</th><th class="b rc">Rolls</th><th class="b">Price</th><th class="b">How much</th><th class="b">AED</th></tr></thead><tbody>${rs.map(r=>`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}"><td><button class="nm"><bdi>${esc(r.n)}</bdi></button>${r.m.length>1?`<small class="rs">${runs(r.m,r.pc?'':' rolls')}</small>`:''}</td><td class="rc">${r.m.length>1?runs(r.m,r.pc?'':' rolls'):r.m.length&&!r.pc?'1 roll':''}</td><td>${f(r.p||0,3)}</td><td>${qU(gm(r),r)}</td><td>${bo(gv(r))}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><p>${q?'Nothing found.':'No fabric in this godam yet.'}</p></div>`}</div>`;
 }
 const look={m:'auto',c:'blue',...LS.get('sb.look',{})};
-let gn=12,gAll=false;
+let gn=12,gAll=false,gPc=false;
 const slots=n=>gn=Math.max(12,Math.ceil((n+1)/4)*4);
 const rollIn=()=>[...$('pg').querySelectorAll('.rolls input')];
 // the minus button: the number keyboard of many phones has no minus
@@ -1015,10 +1024,10 @@ document.addEventListener('click',e=>{
   i.focus();const a=i.selectionStart??i.value.length,z=i.selectionEnd??a;i.setRangeText('-',a,z,'end');i.dispatchEvent(new Event('input',{bubbles:true}));
 });
 function rolls(){const o=[];for(const i of rollIn()){if(!i.value.trim())continue;const t=metres(i.value);if(!t){$('gerr').textContent='Use a number for the metres, like 25.5. For sold metres write −11.';i.focus();return null}o.push(...t)}
-  if(r2(sum(o))<0){$('gerr').textContent=below(sum(plus(o)),sum(sold(o)));return null}return o}
+  if(r2(sum(o))<0){$('gerr').textContent=below(sum(plus(o)),sum(sold(o)),{pc:gPc});return null}return o}
 function spread(i){ // 7x25.5 fills seven places
   const t=terms(i.value);if(!t||t.d.length||t.m.length<2)return false;const a=rollIn(),n=a.indexOf(i),v=a.map(x=>x.value);v.splice(n,1,...t.m);const k=v.filter((x,j)=>j<n+t.m.length||String(x).trim());pend=k;slots(k.length);const nm=$('g_n').value,p=$('g_p').value;render.p='';render();$('g_n').value=nm;$('g_p').value=p;$('g_r'+Math.min(gn-1,n+t.m.length)).focus();gsumUp();return true}
-function gsumUp(){const o=rollIn().map(i=>metres(i.value)||[]).flat(),n=plus(o).length,z=sum(sold(o));if($('gtot'))$('gtot').textContent=o.length?n+(n===1?' roll, ':' rolls, ')+(z?f(z)+' m sold, ':'')+f(sum(o))+' m':''}
+function gsumUp(){const o=rollIn().map(i=>metres(i.value)||[]).flat(),n=plus(o).length,z=sum(sold(o));if($('gtot'))$('gtot').textContent=!o.length?'':gPc?(z?f(z)+' sold, ':'')+qU(sum(o),{pc:1}):n+(n===1?' roll, ':' rolls, ')+(z?f(z)+' m sold, ':'')+f(sum(o))+' m'}
 // ---- result first, the calculation behind it
 function finH(){
   const d=final(),T=fT(d),D=decT(),part=(k,t,v,c)=>`<div class="side1 ${c}"><h2>${t}</h2><b data-t="${k}">${mo(v)}</b></div>${d[k].map(r=>`<div class="fin" data-l="${k}" data-i="${esc(r.i)}"><input id="fa_${esc(r.i)}" class="a" dir="auto" aria-label="Line name" value="${esc(r.a)}" autocomplete="off">${isAuto(r.s)?`<output class="v" data-auto="${r.s}">${lo(lv(r))}</output>`:`<input id="fv_${esc(r.i)}" class="v" inputmode="decimal" aria-label="Amount for ${esc(r.a)}" value="${r.v==null?'':f(r.v)}" autocomplete="off">`}<button class="x" data-a="fdel" aria-label="Remove ${esc(r.a)}">×</button>${r.s?`<div class="src">${srcH(r)}</div>`:''}</div>`).join('')}<div class="pad"><button class="sec" data-a="fadd" data-k="${k}">Add a line</button></div>`;
@@ -1104,15 +1113,15 @@ const LOGO=c=>`<svg class="${c}" viewBox="0 0 120 120" aria-hidden="true"><path 
 // ---- how many rolls, what they weigh, and the amounts with and without them
 const withRolls=b=>b.w.some(w=>w.k!==net(w))?{...b,w:b.w.map(w=>({k:w.k,r:0,p:0,x:null})),cm:false,ca:false}:b; // the same box as if its rolls were fabric: only to look at, never saved
 function rollR(B=live()){
-  const K=()=>({p:0,r:0,q:0}),R={n:K(),kn:K(),off:K(),m:0,hand:0,handN:0,dk:0,scale:0,kg:0,met:0,metW:0,tot:0,totW:0,noN:0,noS:0,am:0,box:[]};
+  const K=()=>({p:0,r:0,q:0}),R={n:K(),kn:K(),off:K(),m:0,hand:0,handN:0,dk:0,scale:0,kg:0,met:0,metW:0,tot:0,totW:0,noN:0,noS:0,am:0,pcs:0,box:[]};
   for(const b of B){
-    const c=calc(b),n=K(),m=plus(b.m).length;let k=0,off=0;
+    const c=calc(b),n=K(),m=b.pc?0:plus(b.m).length;let k=0,off=0;if(b.pc&&b.m.length)R.pcs++;
     for(const w of b.w){
       const d=w.k-net(w),t=tare(w);k+=w.k;off+=d;let any=false;for(const z in n)if(w[z]>0){n[z]+=w[z];any=true}if(!any)R.noN++;
       if(w.x!=null){if(d){R.hand+=d;R.handN++}}else if(t>0)for(const z in n)if(w[z]>0){R.kn[z]+=w[z];R.off[z]+=d*w[z]*(w[KIND[z][3]]||0)/t} // d is less than t only when the rolls weigh more than the scale showed
     }
     for(const z in n)R.n[z]+=n[z];const cw=calc(withRolls(b)),metW=cw.met,totW=cw.total;
-    R.m+=m;R.scale+=k;R.dk+=c.dk;R.kg+=c.kg;R.met+=c.met;R.metW+=metW;R.tot+=c.total;R.totW+=totW;if(b.w.length&&!c.q)R.noS++;if(!m&&!b.w.length&&b.a.length)R.am++;
+    R.m+=m;R.scale+=k;R.dk+=c.dk;R.kg+=c.kg;if(!b.pc){R.met+=c.met;R.metW+=metW}R.tot+=c.total;R.totW+=totW;if(b.w.length&&!c.q)R.noS++;if(!m&&!b.pc&&!b.w.length&&b.a.length)R.am++;
     R.box.push({n:b.n||'No name',m,only:onlyA(b),c:n,k:b.w.length?r2(k):null,off:b.w.length?r2(off):null,kg:b.w.length?r2(c.kg):null,tot:c.total,totW});
   }
   for(const k of['hand','dk','scale','kg','met','metW','tot','totW'])R[k]=r2(R[k]);for(const z in R.off)R.off[z]=r2(R.off[z]);
@@ -1121,8 +1130,12 @@ function rollR(B=live()){
 const rollN=x=>[x.m?f(x.m)+(x.m===1?' roll':' rolls'):'',...['r','q','p'].map(z=>x.c[z]?kinds(x.c[z],z):'')].filter(Boolean).join(', ');
 const rollK=R=>[['On the scale, with everything',null,R.scale],...['p','r','q'].filter(z=>R.kn[z]||R.off[z]).map(z=>[KIND[z][0]+' taken off',R.kn[z],-R.off[z]]),...(R.handN?[['Taken off by hand',null,-R.hand]]:[]),...(R.dk?[['Discount in kg',null,-R.dk]]:[])];
 const rollW=R=>[['Kg',R.kg,r2(R.kg+R.took)],['Metres',R.met,R.metW],['AED',R.tot,R.totW]].map(r=>[...r,r2(r[2]-r[1])]);
+// how much of a fabric, always with its own unit. The price of a kg box is for one metre, so its metres stand beside the kg.
+const qtyT=(b,c=calc(b))=>b.pc?qU(c.met,b):b.w.length?(plus(b.m).length?f(r2(c.met-c.wm))+' m + ':'')+f(c.kg)+' kg'+(c.wm?' = '+f(c.met)+' m':''):b.m.length?f(c.met)+' m':null;
+const prT=(p,o)=>p==null?null:f(p,3)+(o.pc?' / piece':' / m');
+const listX=(rows)=>({head:['Fabric','Kg','Metres','Pieces','Price','AED'],rows,sums:[1,2,3]}),boxX=b=>{const c=calc(b);return[b.n||'No name',b.w.length?r2(c.kg):null,!b.pc&&(b.m.length||b.w.length)?c.met:null,b.pc&&b.m.length?c.met:null,onlyA(b)?null:b.p,c.total]},gowX=r=>[r.n||'No name',null,r.pc?null:gm(r),r.pc?gm(r):null,r.p,gv(r)];
 const rollC=R=>[['Rolls measured in metres',R.m],['Roll 58″',R.n.r],['Roll 44″',R.n.q],['Patti',R.n.p]];
-const rollNote=R=>[R.noN?`${R.noN===1?'1 weight has':f(R.noN)+' weights have'} no number of rolls or patti written, so ${R.noN===1?'it is':'they are'} not counted here.`:'',R.am?`${R.am===1?'1 box is':f(R.am)+' boxes are'} only a whole amount and ${R.am===1?'has':'have'} no rolls.`:'',R.noS?`${R.noS===1?'1 box in kg has':f(R.noS)+' boxes in kg have'} no sang yet, so ${R.noS===1?'its':'their'} metres are missing.`:''].filter(Boolean);
+const rollNote=R=>[R.pcs?`${R.pcs===1?'1 box is':f(R.pcs)+' boxes are'} in pieces and ${R.pcs===1?'has':'have'} no rolls. Only ${R.pcs===1?'its':'their'} AED is counted here.`:'',R.noN?`${R.noN===1?'1 weight has':f(R.noN)+' weights have'} no number of rolls or patti written, so ${R.noN===1?'it is':'they are'} not counted here.`:'',R.am?`${R.am===1?'1 box is':f(R.am)+' boxes are'} only a whole amount and ${R.am===1?'has':'have'} no rolls.`:'',R.noS?`${R.noS===1?'1 box in kg has':f(R.noS)+' boxes in kg have'} no sang yet, so ${R.noS===1?'its':'their'} metres are missing.`:''].filter(Boolean);
 function rollsH(){
   const R=rollR(),no=rollNote(R),W=R.box.filter(x=>x.k!=null).sort((a,b)=>b.off-a.off),T=(H,B,F='')=>`<table class="c${H.length} rt"><thead><tr>${H.map(h=>`<th class="lt">${h}</th>`).join('')}</tr></thead><tbody>${B.join('')}${F}</tbody></table>`,tr=(r,c='')=>`<tr${c}>${r.map(v=>`<td>${v}</td>`).join('')}</tr>`;
   if(!R.all&&!R.scale)return tabsH()+`<div class="scroll"><div class="empty"><h2>Nothing here yet</h2><p>When you write rolls or kg in your boxes, you see here how many rolls you have and what they weigh.</p></div></div>`;
@@ -1131,6 +1144,23 @@ function rollsH(){
   ${W.length?`<div class="side1"><h2>Weight of rolls and patti</h2><b>${f(R.took)} kg</b></div>${T(['','How many','Kg'],rollK(R).map(r=>tr([r[0],r[1]==null?'':f(r[1]),r[2]<0?'− '+f(-r[2]):r[2]?f(r[2]):'0'])),tr(['Only fabric','',f(R.kg)],' class="y"'))}
   <div class="side1"><h2>Without and with rolls</h2></div>${T(['','Without rolls','With rolls'],rollW(R).map(r=>tr(r[0]==='AED'?[r[0],mo(r[1]),mo(r[2])]:[r[0],f(r[1]),f(r[2])])))}<p class="note tip"><b>Without rolls is your real fabric.</b> With rolls shows what it would be if the empty rolls and patti were counted as fabric: ${f(rollW(R)[1][3])} metres and AED ${mo(rollW(R)[2][3])} more. The sang stays without its rolls in both.</p>
   <div class="side1"><h2>Each box in kg</h2></div>${T(['Fabric','On the scale','Rolls','Fabric'],W.map(x=>tr([`<bdi>${esc(x.n)}</bdi><small class="rs">${rollN(x)}</small>`,f(x.k),f(x.off),f(x.kg)])))}<p class="note tip">All in kg. The box with the most kg of rolls is on top. The download has the metre boxes and the amounts too.</p>`:''}</div>`;
+}
+// ---- metres or pieces: one tap for each fabric. Only the word changes, never the number, the price or the total.
+let pcV='may',pcK='',pcO=[];
+const pcAll=()=>[...live().filter(b=>b.m.length&&!b.w.length).sort((a,b)=>b.c-a.c).map(b=>({k:b.id,o:b,q:calc(b).met,t:calc(b).total})),...godams().flatMap(g=>g.rows.map(r=>({k:g.id+'/'+r.i,o:r,g,q:gm(r),t:gv(r)})))];
+const pcMay=x=>x.o.m.every(Number.isInteger);
+function pcList(){ // a tapped line stays in its place until the list is opened again
+  const A=pcAll(),q=gq.trim().toLowerCase(),v=num(gq),k=[pcV,q,Y,FI].join('|');
+  if(k!==pcK){pcK=k;pcO=A.filter(x=>(pcV==='may'?pcMay(x)&&!x.o.pc:pcV==='is'?x.o.pc:true)&&(!q||(x.o.n||'').toLowerCase().includes(q)||x.o.p===v)).map(x=>x.k)}
+  const M=new Map(A.map(x=>[x.k,x]));return pcO.map(k=>M.get(k)).filter(Boolean);
+}
+function pcSet(L,on){const D=new Set();for(const x of L){x.o.pc=on?1:0;D.add(x.g||x.o)}for(const d of D)save(d)}
+function piecesH(){
+  const A=pcAll(),L=pcList(),n=k=>A.filter(x=>k==='may'?pcMay(x)&&!x.o.pc:k==='is'?x.o.pc:true).length,no=L.filter(x=>!x.o.pc).length;
+  return head('Metres or pieces',null).replace(/<button class="sec" data-exp[^]*?<\/button>/,'')+`<div class="scroll"><p class="note tip">Tap a fabric to change it. The number, the price and the total stay the same.</p>
+  <div class="pad"><div class="tabs">${[['may','Whole numbers'],['all','All'],['is','In pieces']].map(([k,t])=>`<button data-a="pcv" data-k="${k}" aria-pressed="${pcV===k}">${t} (${n(k)})</button>`).join('')}</div></div>${searchH(A.length)}
+  ${gq.trim()&&no>1?`<div class="pad acts"><button class="pri" data-a="pcq">Change these ${no} to pieces</button></div>`:''}
+  ${L.length?`<div class="pcs">${L.map(x=>`<button data-a="pcu" data-k="${esc(x.k)}" aria-pressed="${!!x.o.pc}"><span class="pcn"><bdi>${esc(x.o.n)||'No name'}</bdi><small>${qU(x.q,x.o)} × ${f(x.o.p||0,3)} = ${bo(x.t)}${x.g?', '+esc(godN(x.g)):''}</small></span><span class="pcw" aria-hidden="true"><i${x.o.pc?'':' class="on"'}>Metres</i><i${x.o.pc?' class="on"':''}>Pieces</i></span></button>`).join('')}</div>`:`<div class="empty"><p>${gq?'Nothing found.':pcV==='is'?'Nothing is in pieces yet.':'Nothing here.'}</p></div>`}</div>`;
 }
 // ---- notes: like pieces of paper. They never change a total.
 const notes=()=>get('notes',{k:'notes',y:undefined}),grow=e=>{e.style.height='auto';e.style.height=e.scrollHeight+2+'px'};
@@ -1250,7 +1280,7 @@ $('app').addEventListener('click',e=>{
   if(cgb){cg=cgb.dataset.cg;render();return}
   if(x)return x.dataset.exp==='all'?withPin(()=>exportAsk('all')):exportAsk(x.dataset.exp);
   if(gt){god=gt.dataset.g;ed2=null;pend=[];gq='';render.p='';render();return}
-  if(r){ed2=ed2===r.dataset.r?null:r.dataset.r;pend=page==='godams'&&ed2?[...gcur().rows.find(z=>z.i===ed2).m]:[];slots(pend.length);render.p='';const s=$('pg').querySelector('.scroll').scrollTop;render();if(page==='godams')gsumUp();const z=$('pg').querySelector('form.form');if(ed2&&z)z.scrollIntoView({block:'nearest'});else $('pg').querySelector('.scroll').scrollTop=s;return}
+  if(r){ed2=ed2===r.dataset.r?null:r.dataset.r;{const z=page==='godams'&&ed2&&gcur().rows.find(z=>z.i===ed2);pend=z?[...z.m]:[];if(z)gPc=!!z.pc}slots(pend.length);render.p='';const s=$('pg').querySelector('.scroll').scrollTop;render();if(page==='godams')gsumUp();const z=$('pg').querySelector('form.form');if(ed2&&z)z.scrollIntoView({block:'nearest'});else $('pg').querySelector('.scroll').scrollTop=s;return}
   if(!a)return;
   if(a==='up')return up(parent(page));
   if(a==='edit')return go('edit');
@@ -1296,6 +1326,9 @@ $('app').addEventListener('click',e=>{
   if(a==='odel'){const d=list(page);return undoable(d,'Removed',()=>{d.rows=d.rows.filter(z=>z.i!==A.dataset.i)})}
   if(a==='sprev'){const d=list('staff');return undoable(d,'Names from last year added',()=>{staffPrev().forEach((r,n)=>{const i=rid()+n;d.rows.push({i,a:r.a,v:r.v});if(r.l)d.rows.push({i:rid()+n+'b',a:r.a,w:i,v:-r.l,o:1,b:'Left from '+r.y})});resLines()})}
   if(a==='lbring')return withPin(leftAsk);
+  if(a==='pcv'){pcV=A.dataset.k;pcK='';render();$('pg').querySelector('.scroll').scrollTop=0;return}
+  if(a==='pcu'){const x=pcAll().find(x=>x.k===A.dataset.k);if(x)pcSet([x],!x.o.pc);return render()}
+  if(a==='pcq'){const L=pcList().filter(x=>!x.o.pc);pcSet(L,true);render();return toast(L.length+' changed to pieces',()=>{const h=new Set(L.map(x=>x.k));pcSet(pcAll().filter(x=>h.has(x.k)),false);render()})}
   if(a==='lastgo'){if(A.dataset.g1)god=A.dataset.g1;return go(A.dataset.p)}
   if(a==='sbar')return savedAsk();
   if(a==='upd'){A.disabled=true;window.sbUpdate().then(x=>{A.disabled=false;if(x!=='new')toast(x==='same'?'You have the newest version':'No connection. Try again when the internet is back.')});return}
@@ -1320,6 +1353,7 @@ $('app').addEventListener('click',e=>{
   if(a==='gdel'){const d=gcur();undoable(d,'Godam deleted',()=>{d.del=true;ed2=null;pend=[];render.p=''})}
   if(a==='gall'){gAll=!gAll;pend=rollIn().map(i=>i.value);render();return}
   if(a==='groll'){gn+=4;render();$('g_r'+(gn-4)).focus()}
+  if(a==='gu'){gPc=A.dataset.k==='1';pend=rollIn().map(i=>i.value);render();return gsumUp()}
   if(a==='gcan'){ed2=null;pend=[];slots(0);render.p='';render()}
   if(a==='grem'){const d=gcur();undoable(d,'Removed',()=>{d.rows=d.rows.filter(z=>z.i!==ed2);ed2=null;pend=[];render.p=''})}
   if(a==='gimp'){$('file').accept='.xlsx,.xls,.csv,.pdf';$('file').onchange=()=>importX($('file').files[0]);$('file').value='';$('file').click()}
@@ -1357,7 +1391,7 @@ $('app').addEventListener('submit',e=>{
   }
   if(e.target.id==='gf'){
     const m=rolls();if(!m)return;const n=$('g_n').value.trim(),p=num($('g_p').value),d=gcur();if(!n||!(p>=0)){$('gerr').textContent=n?'Type the price as a number, like 7.5.':'Type the fabric name.';$(n?'g_p':'g_n').focus();return}
-    const r={i:ed2||rid(),n,p,m},at=d.rows.findIndex(z=>z.i===ed2);if(at>=0)d.rows[at]=r;else d.rows.push(r);
+    const r={...d.rows.find(z=>z.i===ed2),i:ed2||rid(),n,p,m,...(gPc?{pc:1}:{pc:0})},at=d.rows.findIndex(z=>z.i===ed2);if(at>=0)d.rows[at]=r;else d.rows.push(r);
     ed2=null;pend=[];slots(0);save(d);render.p='';render();$('g_n').focus();
   }
 });
@@ -1437,7 +1471,7 @@ async function importX(file){
 // ---- PDF and Excel
 function tables(k){
   const L=(l,d,D)=>{const c=[...D.f],sorted=D.m?[...d.rows].sort((a,b)=>a.d.localeCompare(b.d)):d.rows;return{t:sName(l),head:[...c.map(x=>x[1]),D.v||'AED'],rows:sorted.map(r=>[...c.map(([q])=>q==='d'&&D.m?mon(r.d):r[q]||''),r.v??null]),v:vsum(d),c:'1C3AA9'}};
-  if(k==='shop'||k==='fabric'||k==='shopR'){const wr=k==='shopR',B=wr?live().map(withRolls):live();return[{t:wr?'Fabric list, with rolls':k==='shop'?'Fabric list':sName(k),head:['Fabric','Metres','Price','AED'],rows:B.sort((a,b)=>a.c-b.c).map(b=>{const c=calc(b);return[b.n||'No name',b.m.length||b.w.length?c.met:null,onlyA(b)?null:b.p,c.total]}),v:r2(sum(B.map(b=>calc(b).total))),...(wr?{tl:'Total, rolls counted in',sum:1}:{}),c:'1C3AA9'}]}
+  if(k==='shop'||k==='fabric'||k==='shopR'){const wr=k==='shopR',B=wr?live().map(withRolls):live();return[{t:wr?'Fabric list, with rolls':k==='shop'?'Fabric list':sName(k),head:['Fabric','How much','Price','AED'],wd:[2.2,2,1.1,1.3],rows:B.sort((a,b)=>a.c-b.c).map(b=>{const c=calc(b);return[b.n||'No name',b.m.length||b.w.length?qtyT(b,c):null,onlyA(b)?null:prT(b.p,b),c.total]}),xl:listX(B.map(boxX)),v:r2(sum(B.map(b=>calc(b).total))),...(wr?{tl:'Total, rolls counted in',sum:1}:{}),c:'1C3AA9'}]}
   if(k==='rolls'){const R=rollR(),B=R.box,no=rollNote(R),c='1C3AA9';if(!R.all&&!R.scale)return[];return[{t:'How many rolls',head:['What','How many'],rows:rollC(R),v:R.all,tl:'Rolls and patti together',sum:1,int:1,c},
     ...(R.scale?[{t:'Weight of rolls and patti',head:['What','How many','Kg'],rows:rollK(R),v:R.kg,tl:'Only fabric',sum:1,int:1,c},{t:'Without and with rolls',head:['What','Without rolls','With rolls','Difference'],rows:rollW(R),v:'',c}]:[]),
     {t:'Each box',head:['Fabric','Rolls','Scale kg','Rolls kg','Fabric kg','AED','With rolls'],wd:[2.1,2.6,1.3,1.3,1.4,1.8,1.8],rows:B.map(x=>[x.n,x.only?'Whole amount':rollN(x).replace(/× Roll /g,'× '),x.k,x.off,x.kg,x.tot,x.totW]),v:r2(sum(B.map(x=>x.totW))),sums:[2,3,4,5],c},
@@ -1449,10 +1483,10 @@ function tables(k){
   if(k==='prices')return[{t:'Price list',head:['Fabric','Price'],rows:priceR().rows.map(r=>[r[0]||'No name',r[1]]),v:'',c:'1C3AA9'}];
   if(k==='shopG'||k==='shopGR'){ // the shop fabric, then each godam under it, and one total
     const wr=k==='shopGR',a=tables(wr?'shopR':'shop')[0],G=godF(),sec=t=>Object.assign([t,null,null,null],{sec:1});
-    return[{t:'Shop fabric and godam'+(wr?', with rolls':''),head:a.head,rows:[sec(sName('shop')),...a.rows,...G.flatMap(g=>[sec(godN(g)),...g.rows.map(r=>[r.n||'No name',gm(r),r.p,gv(r)])])],v:r2(a.v+sum(G.map(gsum))),tl:wr?'Total together, rolls counted in':'Total together',sum:1,c:'1C3AA9'},
+    return[{t:'Shop fabric and godam'+(wr?', with rolls':''),head:a.head,wd:a.wd,rows:[sec(sName('shop')),...a.rows,...G.flatMap(g=>[sec(godN(g)),...g.rows.map(r=>[r.n||'No name',qU(gm(r),r),prT(r.p,r),gv(r)])])],xl:listX([sec(sName('shop')),...a.xl.rows,...G.flatMap(g=>[sec(godN(g)),...g.rows.map(gowX)])]),v:r2(a.v+sum(G.map(gsum))),tl:wr?'Total together, rolls counted in':'Total together',sum:1,c:'1C3AA9'},
       {t:'Shop and godam together',head:['What','AED'],rows:[[sName('shop'),a.v],...G.map(g=>[godN(g),gsum(g)])],v:r2(a.v+sum(G.map(gsum))),tl:'Total together',sum:1,c:'1C3AA9'}]}
   if(k==='discounts'){const r=discRows();return[{t:'Discount list',head:['Fabric','Metres','Price','AED'],rows:r,v:r2(sum(r.map(z=>z[3]))),c:'B8143A'}]}
-  if(k==='godams')return godams().map(g=>({t:g.n,head:['Fabric','Price','Rolls','Metres','AED'],rows:g.rows.map(r=>[r.n,r.p,runs(r.m),gm(r),gv(r)]),v:gsum(g),c:'1C3AA9'}));
+  if(k==='godams')return godams().map(g=>({t:g.n,head:['Fabric','Price','Rolls','How much','AED'],rows:g.rows.map(r=>[r.n,prT(r.p,r),runs(r.m),qU(gm(r),r),gv(r)]),xl:{head:['Fabric','Price','Rolls','Metres','Pieces','AED'],rows:g.rows.map(r=>[r.n,r.p,runs(r.m),r.pc?null:gm(r),r.pc?gm(r):null,gv(r)]),sums:[3,4]},v:gsum(g),c:'1C3AA9'}));
   if(k==='final'){const d=final(),T=fT(d),m=q=>d[q].filter(r=>r.v!=null||isAuto(r.s)).map(r=>[r.a,lv(r)]);return[{t:'What we have',head:['Line','AED'],rows:m('have'),v:T.h,c:'1C3AA9'},{t:'What we owe',head:['Line','AED'],rows:m('owe'),v:T.o,c:'B8143A'},{t:'Result',head:['Line','AED'],rows:[['What we have',T.h],['What we owe',T.o]],v:T.r,c:'171A26'}]}
   if(k==='decor'){const d=decor(),D=decT(),z=(a,m)=>a.filter(r=>r.y<=Y).sort((p,q)=>p.y-q.y).map(r=>[r.a||(m<0?'Taken off':'Paid'),String(r.y),m*r.v]);return[{t:sName('decor'),head:['What','Year','AED'],rows:[...z(d.rows,1),...z(d.offs||[],-1)],v:D.l,c:'1C3AA9'}]}
   if(k==='count')return['m','w'].map(g=>({t:g==='m'?'To measure':'To weigh',head:['No.','Fabric','Done'],wd:[.35,4,.5],tick:1,rows:list('count').rows.filter(r=>r.g===g).map((r,n)=>[String(n+1),r.a,r.x?'Yes':'']),v:'',c:'1C3AA9'}));
@@ -1491,7 +1525,7 @@ async function give(filename,data){
 }
 async function excel(T){
   const E=await lib('exceljs.js','ExcelJS'),wb=new E.Workbook(),s=setD(),img=s.logo?wb.addImage({base64:s.logo,extension:'png'}):null,names=new Set();
-  for(const x of T){
+  for(const x0 of T){const x=x0.xl?{...x0,...x0.xl}:x0;
     let nm=x.t.replace(/[\\/*?:[\]]/g,' ').slice(0,28).trim()||'Page',q=nm,i=2;while(names.has(q.toLowerCase()))q=nm+' '+i++;names.add(q.toLowerCase());
     const w=wb.addWorksheet(q),n=x.head.length;if(img!=null){const im=new Image();im.src=s.logo;await im.decode();const k=60/im.height;w.addImage(img,{tl:{col:0,row:0},ext:{width:im.width*k,height:60}});w.getRow(1).height=50}
     w.addRow([]);w.addRow([(s.name?s.name+', ':'')+x.t+(isP(xk)?'':' '+Y)]).font={bold:true,size:14};
@@ -1520,7 +1554,7 @@ async function pdf(T){
 }
 // ---- the boxes on paper, as they look on the screen, but with every measurement
 async function boxPdf(B,wr=false,GD=[]){
-  const gB=g=>g.rows.map(r=>({id:r.i,n:r.n,p:r.p,m:r.m,w:[],a:[],d:[]})),both=r2(sum(B.map(b=>calc(b).total))+sum(GD.map(gsum)));
+  const gB=g=>g.rows.map(r=>({id:r.i,n:r.n,p:r.p,m:r.m,pc:r.pc,w:[],a:[],d:[]})),both=r2(sum(B.map(b=>calc(b).total))+sum(GD.map(gsum)));
   const J=await lib('jspdf.js','jspdf'),s=setD(),W=1240,H=1754,M=48,G=14,C=4,cw=(W-2*M-(C-1)*G)/C,P=16,LH=27,NH=30,FOOT=40,Z=1.5,im=s.logo?new Image():null;if(im){im.src=s.logo;await im.decode()}
   await Promise.all(['400','700','800'].map(w=>document.fonts.load(w+' 20px Vaz','A1آ').catch(()=>{})));
   const c=document.createElement('canvas'),x=c.getContext('2d');c.width=W*Z;c.height=H*Z;const font=(z,b=400)=>x.font=`${b} ${z}px Vaz, system-ui, sans-serif`,rtl=t=>/^[^A-Za-z\u0590-\u08ff]*[\u0590-\u08ff]/.test(t);
@@ -1531,8 +1565,8 @@ async function boxPdf(B,wr=false,GD=[]){
     font(19);const L=[],put=(t,red)=>L.push(...t.map(t=>({t,red})));
     put(wrap(plus(b.m).map(v=>f(v)),w,' + '));if(gone.length)put(wrap(gone.map((v,i)=>(i?'':'− ')+f(v)+(i===gone.length-1?' sold':'')),w,' − '));
     if(b.w.length)put(wrap(b.w.map((v,i)=>f(net(v))+(i===b.w.length-1?' kg':'')),w,' + '));if(b.a.length&&(q||b.a.length>1))put(wrap(b.a.map((v,i)=>(i?'':'AED ')+bo(v)),w,' + '));
-    const off=[...b.d.map(v=>f(v)+' m'),...(b.dk||[]).map(v=>f(v)+' kg'),...(b.da||[]).map(v=>'AED '+bo(v))];if(off.length)put(wrap(off.map((v,i)=>(i?'':'− ')+v),w,' − '),1);
-    return{b,span,w,pr,pw,nm,L,tot:bo(k.total),met:q?f(k.met)+' m':'',h:Math.max(150,2*P+nm.length*NH+4+L.length*LH+8+36)};
+    const off=[...b.d.map(v=>qU(v,b)),...(b.dk||[]).map(v=>f(v)+' kg'),...(b.da||[]).map(v=>'AED '+bo(v))];if(off.length)put(wrap(off.map((v,i)=>(i?'':'− ')+v),w,' − '),1);
+    return{b,span,w,pr,pw,nm,L,tot:bo(k.total),met:q?qU(k.met,b):'',h:Math.max(150,2*P+nm.length*NH+4+L.length*LH+8+36)};
   };
   // rows of four; a box with very many numbers gets a wider card, and the last card of a row fills what is left
   const rows=[];let row=[],used1=0;const shut=()=>{if(!row.length)return;if(used1<C&&rows.next){const l=row.pop();row.push(make(l.b,l.span+C-used1))}rows.push(row);row=[];used1=0};
@@ -1689,7 +1723,7 @@ async function daily(){
 // ---- get back lost data
 const NOTB=[...KEEP,'weights'],when=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 let vers=null;
-const lineN=(r,d)=>r.a||r.n||(r.d?mon(r.d):'')||(STEP[r.i]?.[0])||'Line',lineV=r=>r.v!=null?lo(r.v):r.m?f(sum(r.m))+' m':'';
+const lineN=(r,d)=>r.a||r.n||(r.d?mon(r.d):'')||(STEP[r.i]?.[0])||'Line',lineV=r=>r.v!=null?lo(r.v):r.m?qU(sum(r.m),r):'';
 // in words: what this earlier version has, and the page now does not
 function diffs(o,n){
   const out=[];n=n&&!n.del?n:null;if(!n)return['The page is deleted now'];

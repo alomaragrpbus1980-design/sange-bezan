@@ -38,7 +38,7 @@
   <header class="top">
     <div class="sum"><h1><bdi id="sh1">Shop fabric</bdi><strong><small>AED</small> <span id="gt">0</span></strong></h1><div class="state"><div id="cnt"></div><div id="st" role="status" hidden></div></div></div>
     <div class="find"><input id="q" type="search" placeholder="Find by price or name" aria-label="Find a box by price or name" autocomplete="off"><button class="pri" id="new">New box</button></div>
-    <div class="row"><button data-v="all">All</button><button data-v="todo">Not checked</button><button data-v="noprice" id="vnp">No price</button><button data-exp="shop">Download</button>
+    <div class="row"><button data-v="all">All</button><button data-v="todo">Not checked</button><button data-v="noprice" id="vnp">No price</button><button data-go="pieces">Metres or pieces</button><button data-exp="shop">Download</button>
       <select id="sort" aria-label="Order of boxes"><option value="new">Newest</option><option value="price">Price</option><option value="name">Name</option></select></div>
   </header>
   <div class="scroll" id="body"></div>
@@ -53,9 +53,9 @@
     <p class="err" id="perr"></p>
     <div class="hint" id="same" hidden></div>
     <div class="calc" id="calc"></div>
-    <div class="tabs" id="tabs"><button data-t="m">Metres</button><button data-t="w">Kg</button><button data-t="a">Whole amount</button></div>
+    <div class="tabs" id="tabs"><button data-t="m">Metres</button><button data-t="c">Pieces</button><button data-t="w">Kg</button><button data-t="a"><span class="lg">Whole amount</span><span class="sm">Amount</span></button></div>
     <div id="oth" hidden></div>
-    <div id="pm"><div class="add"><label>Metres<input id="im" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="m" hidden>Remove</button><button type="button" class="sec minus" data-minus="im" aria-label="Minus, for sold metres">− Sold</button><button class="pri" data-add="m">Add</button></div></div><p class="err" id="em"></p><div class="chips" id="cm"></div><p class="note">Sold some of it? Write it with a minus, like −11. It only lowers the metres and is not a discount.</p></div>
+    <div id="pm"><div class="add"><label><span id="imu">Metres</span><input id="im" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="m" hidden>Remove</button><button type="button" class="sec minus" data-minus="im" aria-label="Minus, for sold metres">− Sold</button><button class="pri" data-add="m">Add</button></div></div><p class="err" id="em"></p><div class="chips" id="cm"></div><p class="note" id="imn"></p></div>
     <div id="pw">
       <div class="sang"><label>Sang metres<input id="sm" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label><span>=</span><label>Sang kg<input id="sk" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label><span>−</span><div class="sgc"><button type="button" id="sgb" aria-haspopup="true" aria-expanded="false"><span id="sgt">Patti</span> ▾</button><div id="sgm" hidden></div><input id="sc" inputmode="decimal" autocomplete="off" enterkeyhint="next" placeholder="0"></div></div>
       <p class="note" id="sn2" role="status" hidden></p>
@@ -66,7 +66,7 @@
       <details id="wts"><summary id="wsum">Weight of one empty roll or patti</summary><div class="tabs" id="wtabs"><button type="button" data-wm="all">All boxes</button><button type="button" data-wm="box">Only this box</button></div><div class="np wt3"><label>Patti, kg<input id="pwt" inputmode="decimal" autocomplete="off"></label><label>Roll 58″, kg<input id="rw" inputmode="decimal" autocomplete="off"></label><label>Roll 44″, kg<input id="qwt" inputmode="decimal" autocomplete="off"></label></div><p class="note" id="wnote"></p></details>
     </div>
     <div id="pa"><div class="add"><label>Amount in AED, without metres<input id="ia" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="a" hidden>Remove</button><button class="pri" data-add="a">Add</button></div></div><p class="err" id="ea"></p><div class="chips" id="ca"></div></div>
-    <div class="disc"><div class="tabs" id="dtabs"><button data-dm2="d">From metres</button><button data-dm2="dk">From kg</button><button data-dm2="da">From amount</button></div><div class="add"><label>Discount to take off<input id="id" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="d" hidden>Remove</button><button class="pri" data-add="d">Take off</button></div></div><p class="err" id="ed"></p><div class="chips red" id="cd"></div></div>
+    <div class="disc"><div class="tabs" id="dtabs"><button data-dm2="d" id="dmu">From metres</button><button data-dm2="dk">From kg</button><button data-dm2="da">From amount</button></div><div class="add"><label>Discount to take off<input id="id" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label><div class="btns"><button class="rem" data-rem="d" hidden>Remove</button><button class="pri" data-add="d">Take off</button></div></div><p class="err" id="ed"></p><div class="chips red" id="cd"></div></div>
     <div class="ticks"><button id="tm">Metres checked</button><button id="ta">Amount right</button></div>
     <p class="note">On a keyboard, press Enter on an empty line to go to the next box.</p>
     <p class="note">If you change a number later, both ticks come off so you can check again.</p>
