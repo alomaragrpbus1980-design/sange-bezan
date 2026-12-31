@@ -736,7 +736,7 @@ const resLeft=()=>{const F=final();return RL.filter(([k,s,,re])=>{const t=srcT(s
 const lv=r=>isAuto(r.s)?srcT(r.s):r.v||0;
 const final=()=>get(Y+'-final',{k:'final',have:HAVE.map(([a,s],i)=>({i:'h'+i,a,s:s||null,v:null})),owe:OWE.map(([a,s],i)=>({i:'o'+i,a,s:s||null,v:null}))});
 const fT=d=>{const h=r2(sum(d.have.map(lv))),o=r2(sum(d.owe.map(lv)));return{h,o,r:r2(h-o)}};
-const boxOff=()=>live().filter(hasOff).sort((a,b)=>a.c-b.c).map(b=>{const c=calc(b);return[b.n||'No name',c.offM?b.pc?qU(c.offM,b):c.offM:null,c.offM?b.p||0:null,c.dv]});
+const boxOff=()=>live().filter(hasOff).sort((a,b)=>a.c-b.c).map(b=>{const c=calc(b);return[b.n||'No name',c.offM?qU(c.offM,b):null,c.offM?b.p||0:null,c.dv]});
 const discRows=()=>[...list('discx').rows.map(r=>[r.a||'Reduced invoice',null,null,r.v||0]),...boxOff()];
 const setD=(x=FI)=>boxes.get(pre(x)+'settings')||{id:pre(x)+'settings',k:'set',t:0,name:'',logo:'',...(x==='main'?{}:{f:x})};
 const files=()=>[{id:'main',n:setD('main').file||'Sange bezan'},...[...boxes.values()].filter(d=>d.k==='file'&&!d.del).sort((a,b)=>a.c-b.c)];
@@ -942,7 +942,7 @@ function tableH(){
   if(page==='fabric')return tabsH()+head(x.t,x.v)+`<div class="scroll">${x.rows.length?tb(x.head,x.rows,'b'):'<div class="empty"><h2>Nothing here yet</h2><p>Your fabric boxes show here.</p></div>'}</div>`;
   const d=list('discx'),B=boxOff();
   return tabsH()+head(x.t,x.v)+`<div class="scroll"><p class="note tip">This list is for information. The fabric discounts are already out of the box totals.</p>
-  <div class="side1 owe d1"><h2>1. Fabric discounts</h2><b>${mo(sum(B.map(r=>r[3])))}</b></div>${B.length?tb(['Fabric','Metres','Price','AED'],B,'lt'):'<p class="note tip">What you take off in a box comes here by itself.</p>'}
+  <div class="side1 owe d1"><h2>1. Fabric discounts</h2><b>${mo(sum(B.map(r=>r[3])))}</b></div>${B.length?tb(['Fabric','Measurement','Price','AED'],B,'lt'):'<p class="note tip">What you take off in a box comes here by itself.</p>'}
   <div class="side1 owe"><h2>2. Other discounts</h2><b>${mo(vsum(d))}</b></div><p class="note tip">Invoices you reduced, or any discount that is not from a box. You write these yourself.</p>${formH(LISTS.discx,d)}${d.rows.length?rowsH(LISTS.discx,d):''}</div>`;
 }
 // ---- the three pages
@@ -1007,7 +1007,7 @@ function godH(){
   return tabsH()+head(sName('godams'),godT())+`<div class="tabsg">${all.map(x=>`<button data-g="${esc(x.id)}" aria-pressed="${x===g}"><bdi>${esc(x.n)}</bdi></button>`).join('')}<button data-a="gnew">New godam</button></div><div class="scroll">
   <div class="pad"><h2><bdi>${esc(g.n)}</bdi>: ${mo(gsum(g))}</h2><div class="acts"><button class="sec" data-a="gimp">Bring in Excel or PDF</button><button class="sec" data-a="gren">Rename</button><button class="del" data-a="gdel">Delete godam</button></div></div>
   <form class="form" id="gf"><label>Fabric name<input id="g_n" data-keep dir="auto" autocomplete="off" enterkeyhint="next" value="${esc(e?.n||'')}"></label><label>Price<input id="g_p" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${e?.p??''}"></label><div class="tabs two2t gu"><button type="button" data-a="gu" data-k="0" aria-pressed="${!gPc}">Metres</button><button type="button" data-a="gu" data-k="1" aria-pressed="${gPc}">Pieces</button></div><fieldset class="rolls${gAll?' full':''}"><legend>${gPc?'How many pieces':'Metres of each roll'} <b id="gtot"></b></legend>${[...Array(gn)].map((_,n)=>`<label><span>${n+1}</span><input id="g_r${n}" data-keep inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="Roll ${n+1}" value="${pend[n]??''}"></label>`).join('')}</fieldset><div class="btns"><button class="pri">${e?'Save':'Add fabric'}</button><button type="button" class="sec minus" data-minus="g">− Sold</button><button type="button" class="sec" data-a="groll">More rolls</button>${gn>16?`<button type="button" class="sec rall" data-a="gall">${gAll?'Make it small':'Show all rolls'}</button>`:''}${e?'<button type="button" class="sec" data-a="gcan">Cancel</button><button type="button" class="rem" data-a="grem">Remove fabric</button>':''}</div><p class="err" id="gerr"></p></form>
-  ${searchH(g.rows.length)}${rs.length?`<p class="note tip">Tap a fabric to change its rolls.</p><table class="c4"><thead><tr><th class="b">Fabric</th><th class="b rc">Rolls</th><th class="b">Price</th><th class="b">How much</th><th class="b">AED</th></tr></thead><tbody>${rs.map(r=>`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}"><td><button class="nm"><bdi>${esc(r.n)}</bdi></button>${r.m.length>1?`<small class="rs">${runs(r.m,r.pc?'':' rolls')}</small>`:''}</td><td class="rc">${r.m.length>1?runs(r.m,r.pc?'':' rolls'):r.m.length&&!r.pc?'1 roll':''}</td><td>${f(r.p||0,3)}</td><td>${qU(gm(r),r)}</td><td>${bo(gv(r))}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><p>${q?'Nothing found.':'No fabric in this godam yet.'}</p></div>`}</div>`;
+  ${searchH(g.rows.length)}${rs.length?`<p class="note tip">Tap a fabric to change its rolls.</p><table class="c4"><thead><tr><th class="b">Fabric</th><th class="b rc">Rolls</th><th class="b">Measurement</th><th class="b">Price</th><th class="b">AED</th></tr></thead><tbody>${rs.map(r=>`<tr class="t${ed2===r.i?' on':''}" data-r="${esc(r.i)}"><td><button class="nm"><bdi>${esc(r.n)}</bdi></button>${r.m.length>1?`<small class="rs">${runs(r.m,r.pc?'':' rolls')}</small>`:''}</td><td class="rc">${r.m.length>1?runs(r.m,r.pc?'':' rolls'):r.m.length&&!r.pc?'1 roll':''}</td><td>${qU(gm(r),r)}</td><td>${f(r.p||0,3)}</td><td>${bo(gv(r))}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><p>${q?'Nothing found.':'No fabric in this godam yet.'}</p></div>`}</div>`;
 }
 const look={m:'auto',c:'blue',...LS.get('sb.look',{})};
 let gn=12,gAll=false,gPc=false;
@@ -1132,7 +1132,7 @@ const rollK=R=>[['On the scale, with everything',null,R.scale],...['p','r','q'].
 const rollW=R=>[['Kg',R.kg,r2(R.kg+R.took)],['Metres',R.met,R.metW],['AED',R.tot,R.totW]].map(r=>[...r,r2(r[2]-r[1])]);
 // how much of a fabric, always with its own unit. The price of a kg box is for one metre, so its metres stand beside the kg.
 const qtyT=(b,c=calc(b))=>b.pc?qU(c.met,b):b.w.length?(plus(b.m).length?f(r2(c.met-c.wm))+' m + ':'')+f(c.kg)+' kg'+(c.wm?' = '+f(c.met)+' m':''):b.m.length?f(c.met)+' m':null;
-const prT=p=>p==null?null:f(p,3); // only the price, the unit stands beside how much
+const prT=p=>p==null?null:r2(p)===p?p:f(p,3); // only the price, the unit stands beside how much
 const listX=(rows)=>({head:['Fabric','Kg','Metres','Pieces','Price','AED'],rows,sums:[1,2,3]}),boxX=b=>{const c=calc(b);return[b.n||'No name',b.w.length?r2(c.kg):null,!b.pc&&(b.m.length||b.w.length)?c.met:null,b.pc&&b.m.length?c.met:null,onlyA(b)?null:b.p,c.total]},gowX=r=>[r.n||'No name',null,r.pc?null:gm(r),r.pc?gm(r):null,r.p,gv(r)];
 const rollC=R=>[['Rolls measured in metres',R.m],['Roll 58″',R.n.r],['Roll 44″',R.n.q],['Patti',R.n.p]];
 const rollNote=R=>[R.pcs?`${R.pcs===1?'1 box is':f(R.pcs)+' boxes are'} in pieces and ${R.pcs===1?'has':'have'} no rolls. Only ${R.pcs===1?'its':'their'} AED is counted here.`:'',R.noN?`${R.noN===1?'1 weight has':f(R.noN)+' weights have'} no number of rolls or patti written, so ${R.noN===1?'it is':'they are'} not counted here.`:'',R.am?`${R.am===1?'1 box is':f(R.am)+' boxes are'} only a whole amount and ${R.am===1?'has':'have'} no rolls.`:'',R.noS?`${R.noS===1?'1 box in kg has':f(R.noS)+' boxes in kg have'} no sang yet, so ${R.noS===1?'its':'their'} metres are missing.`:''].filter(Boolean);
@@ -1471,7 +1471,7 @@ async function importX(file){
 // ---- PDF and Excel
 function tables(k){
   const L=(l,d,D)=>{const c=[...D.f],sorted=D.m?[...d.rows].sort((a,b)=>a.d.localeCompare(b.d)):d.rows;return{t:sName(l),head:[...c.map(x=>x[1]),D.v||'AED'],rows:sorted.map(r=>[...c.map(([q])=>q==='d'&&D.m?mon(r.d):r[q]||''),r.v??null]),v:vsum(d),c:'1C3AA9'}};
-  if(k==='shop'||k==='fabric'||k==='shopR'){const wr=k==='shopR',B=wr?live().map(withRolls):live();return[{t:wr?'Fabric list, with rolls':k==='shop'?'Fabric list':sName(k),head:['Fabric','How much','Price','AED'],wd:[2.2,2,1.1,1.3],rows:B.sort((a,b)=>a.c-b.c).map(b=>{const c=calc(b);return[b.n||'No name',b.m.length||b.w.length?qtyT(b,c):null,onlyA(b)?null:prT(b.p),c.total]}),xl:listX(B.map(boxX)),v:r2(sum(B.map(b=>calc(b).total))),...(wr?{tl:'Total, rolls counted in',sum:1}:{}),c:'1C3AA9'}]}
+  if(k==='shop'||k==='fabric'||k==='shopR'){const wr=k==='shopR',B=wr?live().map(withRolls):live();return[{t:wr?'Fabric list, with rolls':k==='shop'?'Fabric list':sName(k),head:['Fabric','Measurement','Price','AED'],wd:[2.2,2,1.1,1.3],rows:B.sort((a,b)=>a.c-b.c).map(b=>{const c=calc(b);return[b.n||'No name',b.m.length||b.w.length?qtyT(b,c):null,onlyA(b)?null:prT(b.p),c.total]}),xl:listX(B.map(boxX)),v:r2(sum(B.map(b=>calc(b).total))),...(wr?{tl:'Total, rolls counted in',sum:1}:{}),c:'1C3AA9'}]}
   if(k==='rolls'){const R=rollR(),B=R.box,no=rollNote(R),c='1C3AA9';if(!R.all&&!R.scale)return[];return[{t:'How many rolls',head:['What','How many'],rows:rollC(R),v:R.all,tl:'Rolls and patti together',sum:1,int:1,c},
     ...(R.scale?[{t:'Weight of rolls and patti',head:['What','How many','Kg'],rows:rollK(R),v:R.kg,tl:'Only fabric',sum:1,int:1,c},{t:'Without and with rolls',head:['What','Without rolls','With rolls','Difference'],rows:rollW(R),v:'',c}]:[]),
     {t:'Each box',head:['Fabric','Rolls','Scale kg','Rolls kg','Fabric kg','AED','With rolls'],wd:[2.1,2.6,1.3,1.3,1.4,1.8,1.8],rows:B.map(x=>[x.n,x.only?'Whole amount':rollN(x).replace(/× Roll /g,'× '),x.k,x.off,x.kg,x.tot,x.totW]),v:r2(sum(B.map(x=>x.totW))),sums:[2,3,4,5],c},
@@ -1485,8 +1485,8 @@ function tables(k){
     const wr=k==='shopGR',a=tables(wr?'shopR':'shop')[0],G=godF(),sec=t=>Object.assign([t,null,null,null],{sec:1});
     return[{t:'Shop fabric and godam'+(wr?', with rolls':''),head:a.head,wd:a.wd,rows:[sec(sName('shop')),...a.rows,...G.flatMap(g=>[sec(godN(g)),...g.rows.map(r=>[r.n||'No name',qU(gm(r),r),prT(r.p),gv(r)])])],xl:listX([sec(sName('shop')),...a.xl.rows,...G.flatMap(g=>[sec(godN(g)),...g.rows.map(gowX)])]),v:r2(a.v+sum(G.map(gsum))),tl:wr?'Total together, rolls counted in':'Total together',sum:1,c:'1C3AA9'},
       {t:'Shop and godam together',head:['What','AED'],rows:[[sName('shop'),a.v],...G.map(g=>[godN(g),gsum(g)])],v:r2(a.v+sum(G.map(gsum))),tl:'Total together',sum:1,c:'1C3AA9'}]}
-  if(k==='discounts'){const r=discRows();return[{t:'Discount list',head:['Fabric','Metres','Price','AED'],rows:r,v:r2(sum(r.map(z=>z[3]))),c:'B8143A'}]}
-  if(k==='godams')return godams().map(g=>({t:g.n,head:['Fabric','Price','Rolls','How much','AED'],rows:g.rows.map(r=>[r.n,prT(r.p),runs(r.m),qU(gm(r),r),gv(r)]),xl:{head:['Fabric','Price','Rolls','Metres','Pieces','AED'],rows:g.rows.map(r=>[r.n,r.p,runs(r.m),r.pc?null:gm(r),r.pc?gm(r):null,gv(r)]),sums:[3,4]},v:gsum(g),c:'1C3AA9'}));
+  if(k==='discounts'){const r=discRows();return[{t:'Discount list',head:['Fabric','Measurement','Price','AED'],wd:[2.2,1.7,1.1,1.6],rows:r,v:r2(sum(r.map(z=>z[3]))),c:'B8143A'}]}
+  if(k==='godams')return godams().map(g=>({t:godN(g),head:['Fabric','Rolls','Measurement','Price','AED'],wd:[2.2,2.4,1.7,1.1,1.6],rows:g.rows.map(r=>[r.n,runs(r.m),qU(gm(r),r),prT(r.p),gv(r)]),xl:{head:['Fabric','Rolls','Metres','Pieces','Price','AED'],rows:g.rows.map(r=>[r.n,runs(r.m),r.pc?null:gm(r),r.pc?gm(r):null,r.p,gv(r)]),sums:[2,3]},v:gsum(g),c:'1C3AA9'}));
   if(k==='final'){const d=final(),T=fT(d),m=q=>d[q].filter(r=>r.v!=null||isAuto(r.s)).map(r=>[r.a,lv(r)]);return[{t:'What we have',head:['Line','AED'],rows:m('have'),v:T.h,c:'1C3AA9'},{t:'What we owe',head:['Line','AED'],rows:m('owe'),v:T.o,c:'B8143A'},{t:'Result',head:['Line','AED'],rows:[['What we have',T.h],['What we owe',T.o]],v:T.r,c:'171A26'}]}
   if(k==='decor'){const d=decor(),D=decT(),z=(a,m)=>a.filter(r=>r.y<=Y).sort((p,q)=>p.y-q.y).map(r=>[r.a||(m<0?'Taken off':'Paid'),String(r.y),m*r.v]);return[{t:sName('decor'),head:['What','Year','AED'],rows:[...z(d.rows,1),...z(d.offs||[],-1)],v:D.l,c:'1C3AA9'}]}
   if(k==='count')return['m','w'].map(g=>({t:g==='m'?'To measure':'To weigh',head:['No.','Fabric','Done'],wd:[.35,4,.5],tick:1,rows:list('count').rows.filter(r=>r.g===g).map((r,n)=>[String(n+1),r.a,r.x?'Yes':'']),v:'',c:'1C3AA9'}));
@@ -1523,13 +1523,15 @@ function exportAsk(k){xk=k;
 async function give(filename,data){
     const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);
 }
+// the headings on paper: capital letters, and the money column says what it is
+const capH=t=>t==='AED'?'AMOUNT (AED)':t.toUpperCase();
 async function excel(T){
   const E=await lib('exceljs.js','ExcelJS'),wb=new E.Workbook(),s=setD(),img=s.logo?wb.addImage({base64:s.logo,extension:'png'}):null,names=new Set();
   for(const x0 of T){const x=x0.xl?{...x0,...x0.xl}:x0;
     let nm=x.t.replace(/[\\/*?:[\]]/g,' ').slice(0,28).trim()||'Page',q=nm,i=2;while(names.has(q.toLowerCase()))q=nm+' '+i++;names.add(q.toLowerCase());
     const w=wb.addWorksheet(q),n=x.head.length;if(img!=null){const im=new Image();im.src=s.logo;await im.decode();const k=60/im.height;w.addImage(img,{tl:{col:0,row:0},ext:{width:im.width*k,height:60}});w.getRow(1).height=50}
     w.addRow([]);w.addRow([(s.name?s.name+', ':'')+x.t+(isP(xk)?'':' '+Y)]).font={bold:true,size:14};
-    const h=w.addRow(x.head);h.eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+x.c}}});
+    const h=w.addRow(x.head.map(capH));h.eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+x.c}}});
     const from=w.rowCount+1;x.rows.forEach(r=>{const z=w.addRow([...r]);if(r.sec){z.font={bold:true};for(let c=1;c<=n;c++)z.getCell(c).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE8EDFC'}}}});const to=w.rowCount,col=w.getColumn(n).letter;
     if(x.v!==''){const tot=w.addRow([x.tl||'Total']);for(const i of x.sums||[]){const l=w.getColumn(i+1).letter;tot.getCell(i+1).value={formula:`SUM(${l}${from}:${l}${to})`,result:r2(sum(x.rows.map(r=>r[i]||0)))}}tot.getCell(n).value=(x.t==='Result'||x.tl)&&!x.sum?{formula:`${col}${from}-${col}${to}`,result:x.v}:{formula:`SUM(${col}${from}:${col}${to})`,result:x.v};tot.font={bold:true}}
     x.head.forEach((t,c)=>{const C=w.getColumn(c+1);C.width=t==='No.'?8:t==='Rolls'?46:c&&t!=='Fabric'?16:34;if(c&&/AED|Metres|Price|balance|Profit|With|^Share$/.test(t))C.numFmt='#,##0.00'});
@@ -1539,18 +1541,33 @@ async function excel(T){
 }
 // pages are drawn as pictures, so Persian names come out right
 async function pdf(T){
-  const J=await lib('jspdf.js','jspdf'),s=setD(),W=1240,H=1754,M=80,im=s.logo?new Image():null;if(im){im.src=s.logo;await im.decode()}
-  await document.fonts.ready;const pages=[];let c,x,y;const font=(z,b)=>x.font=`${b?700:400} ${z}px system-ui, sans-serif`;
-  const start=()=>{c=document.createElement('canvas');c.width=W;c.height=H;x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);y=M;if(im){const k=Math.min(110/im.height,300/im.width);x.drawImage(im,W-M-im.width*k,M-20,im.width*k,im.height*k)}x.fillStyle='#171a26';x.textBaseline='middle';font(34,1);x.fillText(s.name||'Sange bezan',M,y+10);font(24);if(!isP(xk))x.fillText('Year '+Y,M,y+52);y+=130;pages.push(c)};
+  const J=await lib('jspdf.js','jspdf'),s=setD(),W=1240,H=1754,M=80,BOT=H-M-28,im=s.logo?new Image():null;if(im){im.src=s.logo;await im.decode()}
+  await Promise.all(['400','700'].map(w=>document.fonts.load(w+' 20px Vaz','A1آ').catch(()=>{})));const pages=[];let c,x,y,odd=0;const font=(z,b)=>x.font=`${b?700:400} ${z}px Vaz, system-ui, sans-serif`,rtl=t=>/^[\s\d]*[\u0590-\u08ff]/.test(t),INK='#171a26',SOFT='#5b6072';
+  const say=(t,X,Y,a='left')=>{x.direction=rtl(t)?'rtl':'ltr';x.textAlign=a;x.fillText(t,X,Y)},num2=v=>v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   const fit=(t,w)=>{t=String(t);if(x.measureText(t).width<=w)return t;while(t&&x.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'};
+  const start=()=>{
+    c=document.createElement('canvas');c.width=W;c.height=H;x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.textBaseline='middle';let L=M;
+    if(im){const k=Math.min(76/im.height,220/im.width);x.drawImage(im,M,M-28,im.width*k,im.height*k);L+=im.width*k+20}
+    x.fillStyle=INK;font(33,1);say(fit(s.name||'Sange bezan',W-M-260-L),L,M+10);x.fillStyle=SOFT;font(20);if(!isP(xk)){font(24,1);say('Year '+Y,W-M,M-4,'right');font(19)}say('Printed '+dayT(today()),W-M,isP(xk)?M+10:M+28,'right');
+    x.fillStyle='#1c3aa9';x.fillRect(M,M+58,W-2*M,4);y=M+100;pages.push(c)};
   start();
   for(const q of T){
     const n=q.head.length,wd=q.wd||q.head.map((h,i)=>h==='Rolls'?3:i?1.4:2.6),u=(W-2*M)/sum(wd),X=[M];wd.forEach((v,i)=>X.push(X[i]+v*u));
-    const line=(r,o={})=>{const h=42;if(y+h>H-M){start();if(!o.head)line(q.head,{head:1})}if(o.head){x.fillStyle='#'+q.c;x.fillRect(M,y,W-2*M,h)}if(o.sec){x.fillStyle='#e8edfc';x.fillRect(M,y,W-2*M,h)}x.fillStyle=o.head?'#fff':'#171a26';font(21,o.head||o.b);r.forEach((v,i)=>{if(q.tick&&!o.head&&i===n-1){const z=26,a=(X[i]+X[i+1]-z)/2,b=y+(h-z)/2;x.lineWidth=2;x.strokeStyle='#171a26';x.strokeRect(a,b,z,z);if(v){x.lineWidth=4;x.beginPath();x.moveTo(a+5,b+14);x.lineTo(a+11,b+20);x.lineTo(a+22,b+6);x.stroke()}x.lineWidth=1;return}if(v==null||v==='')return;const left=!i||q.tick&&i===1||i===1&&q.head[1]==='Rolls'&&n===7;const num1=typeof v==='number';font(21,o.head||o.b);if(num1||i===1&&n===7){const l=!num1?v:q.int===i?f(v):v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),m=x.measureText(l).width,a=wd[i]*u-20;if(m>a)font(Math.floor(21*a/m),o.b)} // a long number gets smaller, never cut
-      const t=fit(num1&&q.int===i?f(v):num1?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):v,wd[i]*u-20);x.direction=/^[\s\d]*[\u0600-\u06ff]/.test(t)?'rtl':'ltr';x.textAlign=left?'left':'right';x.fillText(t,left?X[i]+10:X[i+1]-10,y+h/2+1)});x.strokeStyle='#8a90a6';x.strokeRect(M,y,W-2*M,h);for(let i=1;i<n;i++){x.beginPath();x.moveTo(X[i],y);x.lineTo(X[i],y+h);x.stroke()}y+=h};
-    if(y+190>H-M)start();x.fillStyle='#171a26';font(28,1);x.textAlign='left';x.fillText(q.t,M,y+18);y+=48;line(q.head,{head:1});q.rows.forEach(r=>{if(r.sec&&y+126>H-M){start();line(q.head,{head:1})}line(r,r.sec?{b:1,sec:1}:{})});if(q.v!=='')line([q.tl||'Total',...Array(n-2).fill(null).map((z,i)=>q.sums?.includes(i+1)?r2(sum(q.rows.map(r=>r[i+1]||0))):null),q.v],{b:1});y+=46;
+    const line=(r,o={})=>{
+      const h=o.head?48:42;if(y+h>BOT){start();if(!o.head)line(q.head,{head:1})}
+      const bg=o.head?'#'+q.c:o.sec||o.tot?'#e8edfc':odd++%2?'#f6f8fd':'#fff';if(o.head||o.sec)odd=0;x.fillStyle=bg;x.fillRect(M,y,W-2*M,h);
+      r.forEach((v,i)=>{
+        if(q.tick&&!o.head&&i===n-1){const z=26,a=(X[i]+X[i+1]-z)/2,b=y+(h-z)/2;x.lineWidth=2;x.strokeStyle=INK;x.strokeRect(a,b,z,z);if(v){x.lineWidth=4;x.beginPath();x.moveTo(a+5,b+14);x.lineTo(a+11,b+20);x.lineTo(a+22,b+6);x.stroke()}return}
+        if(v==null||v==='')return;const left=!i||q.tick&&i===1||i===1&&(q.head[1]==='Rolls'||q.head[1]==='Note'),a=wd[i]*u-24,b=o.head||o.b,Z=o.head?18:21;let t=typeof v==='number'?q.int===i?f(v):num2(v):String(v);
+        font(Z,b);if(o.head){t=capH(t);if(v==='AED'&&x.measureText(t).width>a)t='AED'}const m=x.measureText(t).width;if(m>a)font(Math.max(typeof v==='number'?8:14,Math.floor(Z*a/m)),b); // a long number gets smaller, never cut
+        x.fillStyle=o.head?'#fff':INK;say(typeof v==='number'?t:fit(t,a),left?X[i]+12:X[i+1]-12,y+h/2+1,left?'left':'right');
+      });
+      x.fillStyle=o.tot?'#1c3aa9':'#d5daea';if(!o.head)x.fillRect(M,o.tot?y:y+h-1,W-2*M,o.tot?3:1);y+=h};
+    if(y+200>BOT)start();x.fillStyle=INK;font(26,1);say(q.t,M,y+16);y+=46;line(q.head,{head:1});q.rows.forEach(r=>{if(r.sec&&y+126>BOT){start();line(q.head,{head:1})}line(r,r.sec?{b:1,sec:1}:{})});
+    if(q.v!=='')line([q.tl||'Total',...Array(n-2).fill(null).map((z,i)=>q.sums?.includes(i+1)?r2(sum(q.rows.map(r=>r[i+1]||0))):null),q.v],{b:1,tot:1});y+=46;
   }
-  const d=new J.jsPDF({unit:'px',format:[W,H],compress:true});pages.forEach((p,i)=>{if(i)d.addPage([W,H]);d.addImage(p.toDataURL('image/jpeg',.85),'JPEG',0,0,W,H)});return d.output('blob');
+  pages.forEach((p,i)=>{x=p.getContext('2d');x.fillStyle=SOFT;font(18);say(`Page ${i+1} of ${pages.length}`,W-M,H-M+14,'right');say(fit(s.name||'Sange bezan',600),M,H-M+14)});
+  const d=new J.jsPDF({unit:'px',format:[W,H],compress:true});pages.forEach((p,i)=>{if(i)d.addPage([W,H]);d.addImage(p.toDataURL('image/jpeg',.88),'JPEG',0,0,W,H)});return d.output('blob');
 }
 // ---- the boxes on paper, as they look on the screen, but with every measurement
 async function boxPdf(B,wr=false,GD=[]){
